@@ -45,7 +45,7 @@ from backend.tools.excel_utils import failure, success
 WORD_CHUNK_SIZE = 900
 WORD_CHUNK_OVERLAP = 100
 SUPPORTED_DOCUMENT_TYPES = {
-    "pdf", "word", "image", "presentation", "txt", "json", "markdown"
+    "pdf", "word", "image", "presentation", "txt", "json", "xml", "markdown"
 }
 NO_EVIDENCE_MESSAGE = "当前材料中未找到足够依据。"
 OCR_NOT_SUPPORTED_MESSAGE = "当前版本不支持扫描 PDF / OCR。"
@@ -614,6 +614,14 @@ def retrieve_document(
         if arguments.scope.file_id is not None
         else arguments.scope.file_ids
     )
+    if arguments.scope.knowledge_base_id is not None:
+        from backend.repositories.knowledge_repository import KnowledgeRepository
+
+        knowledge = KnowledgeRepository(database._connect)
+        if knowledge.get(arguments.scope.knowledge_base_id) is None:
+            return failure("KNOWLEDGE_NOT_FOUND", "知识库不存在")
+        members = knowledge.file_ids(arguments.scope.knowledge_base_id)
+        requested_ids = sorted(members if requested_ids is None else members.intersection(requested_ids))
     eligible: dict[str, dict[str, Any]] = {}
     for record in database.fetch_all("files"):
         if requested_ids is not None and record["file_id"] not in requested_ids:
@@ -739,11 +747,11 @@ def retrieve_document(
     metadata_by_chunk = {row["chunk_id"]: row.get("metadata") or {} for row in rows}
     evidence = []
     for item in unified_evidence:
-        if item.file_name and item.file_name.lower().endswith((".md", ".markdown")):
+        if item.file_name and item.file_name.lower().endswith((".md", ".markdown", ".xml", ".jsonl", ".ndjson")):
             source_metadata = metadata_by_chunk.get(item.chunk_id, {})
             item.metadata.update({
                 key: source_metadata[key]
-                for key in ("document_format", "heading_path", "line_number", "line_end", "block_type")
+                for key in ("document_format", "heading_path", "line_number", "line_end", "block_type", "xml_path", "json_path")
                 if key in source_metadata
             })
         legacy = serialize_evidence3_compat(item)
@@ -771,6 +779,7 @@ def retrieve_document(
                 "metadata_filters": metadata_filters,
                 "keyword_candidate_count": retrieval["keyword_candidate_count"],
                 "vector_candidate_count": retrieval["vector_candidate_count"],
+                "semantic_candidate_count": retrieval.get("semantic_candidate_count", 0),
                 "top_n_count": retrieval["top_n_count"],
                 "top_k_count": retrieval["top_k_count"],
                 "hybrid_retrieval_duration_ms": retrieval[
@@ -807,6 +816,7 @@ def retrieve_document(
             "metadata_filters": metadata_filters,
             "keyword_candidate_count": retrieval["keyword_candidate_count"],
             "vector_candidate_count": retrieval["vector_candidate_count"],
+            "semantic_candidate_count": retrieval.get("semantic_candidate_count", 0),
             "top_n_count": retrieval["top_n_count"],
             "top_k_count": retrieval["top_k_count"],
             "hybrid_retrieval_duration_ms": retrieval[
@@ -818,6 +828,7 @@ def retrieve_document(
                     "chunk_id": row["chunk_id"],
                     "keyword_score": row.get("keyword_score", 0.0),
                     "vector_score": row.get("vector_score", 0.0),
+                    **({"semantic_score": row["semantic_score"]} if "semantic_score" in row else {}),
                     "combined_score": row.get("combined_score", 0.0),
                     "rerank_score": row.get("rerank_score"),
                     "final_score": row.get("retrieval_score"),
@@ -1768,7 +1779,7 @@ def _validated_document(
         return arguments.file_id, record, failure("UNSUPPORTED_FILE_TYPE", f"该接口仅支持 {expected_type}")
     if record["file_type"] not in SUPPORTED_DOCUMENT_TYPES:
         return arguments.file_id, record, failure(
-            "UNSUPPORTED_FILE_TYPE", "仅支持 PDF、Word、图片、PPT/PPTX、TXT、JSON 和 Markdown 文档索引"
+            "UNSUPPORTED_FILE_TYPE", "仅支持 PDF、Word、图片、PPT/PPTX、TXT、JSON/JSONL、XML 和 Markdown 文档索引"
         )
     return arguments.file_id, record, None
 

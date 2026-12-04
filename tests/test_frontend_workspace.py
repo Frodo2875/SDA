@@ -111,17 +111,19 @@ def test_v5_file_types_are_uploadable_filterable_and_presented() -> None:
         "image": "图片",
         "presentation": "PPT/PPTX",
         "txt": "TXT",
-        "json": "JSON",
+        "json": "JSON / JSONL",
+        "xml": "XML",
+        "markdown": "Markdown",
         "csv": "CSV",
     }
     assert FILE_TYPE_FILTERS["PPT/PPTX"] == "presentation"
     assert FILE_TYPE_FILTERS["TXT"] == "txt"
     assert FILE_TYPE_FILTERS["JSON"] == "json"
     assert FILE_TYPE_FILTERS["CSV"] == "csv"
-    assert {"ppt", "pptx", "txt", "json", "csv"} <= set(
+    assert {"ppt", "pptx", "txt", "json", "csv", "xml", "jsonl", "ndjson", "tsv", "md", "markdown"} <= set(
         SUPPORTED_UPLOAD_EXTENSIONS
     )
-    for file_type in ("presentation", "txt", "json"):
+    for file_type in ("presentation", "txt", "json", "xml", "markdown"):
         capabilities = file_operation_capabilities(_file(file_type=file_type))
         assert capabilities["reprocess"] is True
         assert capabilities["reindex"] is True

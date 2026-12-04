@@ -134,9 +134,11 @@ def test_first_run_creates_database_tables_and_file_records(
             (12, "create_document_ocr_pages"),
             (13, "create_evidence_locations"),
             (14, "create_knowledge_bases"),
+            (15, "create_sparse_vectors"),
+            (16, "create_dense_vectors"),
         ]
         assert all(row[2] for row in migrations)
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 16
 
     file_rows = database.fetch_all("files")
     assert {

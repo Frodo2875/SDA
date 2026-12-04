@@ -93,7 +93,7 @@ def get_file_preview(file_id: str) -> dict[str, Any]:
             if not image_preview["ok"]:
                 return image_preview
             preview = image_preview["data"]
-        elif item["file_type"] in {"presentation", "txt", "json"}:
+        elif item["file_type"] in {"presentation", "txt", "json", "xml", "markdown"}:
             preview = _indexed_text_preview(item["file_id"])
             if preview is None:
                 return failure("FILE_PREVIEW_ERROR", "文档尚无可用索引预览")

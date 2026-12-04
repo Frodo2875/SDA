@@ -100,6 +100,22 @@ def test_missing_file_cannot_be_attached() -> None:
     assert repository.get(identifier)["file_count"] == 0
 
 
+def test_library_search_api_returns_only_its_members_and_validates_query(data_dir: Path) -> None:
+    first, second = create("范围甲"), create("范围乙")
+    for record, name in [(first, "scoped_a.txt"), (second, "scoped_b.txt")]:
+        response = call("POST", f"/api/knowledge-bases/{record['knowledge_base_id']}/upload",
+                        files={"file": (name, f"starlight {name}".encode(), "text/plain")})
+        assert response.status_code == 200
+    path = f"/api/knowledge-bases/{first['knowledge_base_id']}/search"
+    result = call("POST", path, json={"query": "starlight"})
+    assert result.status_code == 200 and result.json()["ok"]
+    assert {item["file_name"] for item in result.json()["evidence"]} == {"scoped_a.txt"}
+    assert repository.get(first["knowledge_base_id"])["chunk_count"] == 1
+    assert call("POST", path, json={"query": " "}).status_code == 422
+    assert call("POST", path, json={"query": "starlight", "top_k": 100}).status_code == 422
+    assert call("POST", "/api/knowledge-bases/missing/search", json={"query": "starlight"}).status_code == 404
+
+
 def test_uploaded_file_can_be_recovered_after_link_failure(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     identifier = create()["knowledge_base_id"]
     original = repository.attach

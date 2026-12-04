@@ -12,7 +12,13 @@ SDA 是面向学生材料的文档研究 Agent。它将文件发现、表格 Sch
 
 **技术栈：** Python · FastAPI · Pydantic · SQLite · Streamlit · Function Calling · RAG · Tavily
 
-**最新验证（2026-10-19）：** 852 项自动化测试通过；14 项真实 API 场景通过；22 个真实浏览器检查点通过。[查看方法与边界](docs/VALIDATION.md)
+**V7 验收（2026-10-19）：** 852 项自动化测试通过，14 项真实 API 场景通过，22 个真实浏览器检查点通过。[查看方法与边界](docs/VALIDATION.md)
+
+**知识库扩展（2026-12-03）：** 876 项自动化测试通过；新增 XML、JSONL / NDJSON、TSV；提供 11 份非奖学金校园材料及两套完整 UCI 数据集的下载、适配与验证脚本。新增知识库文本块统计和库内检索入口。[容量测试](docs/KNOWLEDGE_CAPACITY.md) · [材料与格式](docs/MATERIAL_SUPPORT.md) · [数据集与适配](docs/TEST_DATASETS.md)
+
+可按需为知识库启用 BGE-M3 跨语言检索。模型与向量索引均保存在本地，复用原有关键词索引及原文引用。[配置与复测](docs/BGE_M3_RETRIEVAL.md)
+
+**证据核验（2026-12-04）：** 明确的数值范围问题会核对原文，必要时在原范围内补查一次。884 项自动化测试通过。三张完整 UCI 表的 16 项统计与凭证核对通过，DSPy 范围专项通过 12/12 题。[公开评测摘要](docs/benchmarks/public_summary.json) · [DSPy 复测方法](evals/README.md#dspy-证据核验评测)
 
 ## 项目亮点
 
@@ -60,9 +66,9 @@ flowchart TD
 
 ## 能力与技术实现
 
-- **文档处理**：支持 PDF、Word、Excel、PowerPoint、Markdown、TXT、JSON、CSV 和图片；保留页码、段落、行号、Sheet、Cell 等定位信息，并具备 OCR 处理路径。
+- **文档处理**：支持 PDF、Word、Excel、PowerPoint、Markdown、TXT、JSON / JSONL / NDJSON、XML、CSV / TSV 和图片；保留页码、段落、行号、JSON 路径、XML 路径、Sheet、Cell 等定位信息，并具备 OCR 处理路径。
 - **表格工具**：读取真实 Schema，通过结构化参数完成筛选、排序、分组和聚合，不执行模型生成的 SQL / Python 表达式。
-- **本地检索**：关键词与向量结果融合，使用 RRF 与重排；默认向量实现是本地特征哈希，默认重排是确定性规则，预留可替换接口。
+- **本地检索**：关键词与向量结果融合，使用 RRF 与重排；默认本地特征哈希向量在索引时持久化，检索分批读取并保留 Top-N，避免每次构建全量稠密向量。默认重排是确定性规则，预留可替换接口。
 - **Web 检索**：通过 Tavily 查询公开资料，或直接读取指定 URL；网页内容按不可信数据处理，URL 获取包含 SSRF 防护。
 - **证据与任务**：Unified Evidence 4.0 关联本地与网页来源；任务保存实际工具调用、阶段和检查点，支持恢复后继续执行。
 - **前后端**：FastAPI 提供 API，SQLite 保存任务、证据与版本元数据，Streamlit 提供知识库、聊天、研究任务、报告中心和系统状态页面。
@@ -131,6 +137,14 @@ python -m streamlit run frontend/app.py
 
 仓库内四份示例材料由 `scripts/generate_test_data.py` 生成，全部为虚构数据。学生身份工具沿用 `学生基本信息.xlsx` 等约定文件；前端上传的约定材料也可读取。同名文件不会自动覆盖。
 
+新增的 `examples/student_materials/` 覆盖考勤、活动签到、选课、电子档案、实习申请、问卷、简历、通知和研究报告，全部为合成数据。通过正常上传入口导入独立知识库：
+
+```bash
+python scripts/generate_student_materials.py --import-kb '校园事务演示库（合成）'
+```
+
+该命令保留已有材料，同名不同内容时停止。知识库详情页显示可检索文本块数量；「检索本知识库」仅查询该库文本资料，表格仍通过聊天的 Schema / 查询 / 聚合工具处理。API 可使用 `POST /api/knowledge-bases/{id}/search`，或为 `retrieve_document` 提供 `scope.knowledge_base_id`。这不等同于多用户访问控制。
+
 ## 测试与验证
 
 ```bash
@@ -152,7 +166,7 @@ pytest -q
 - 写入、删除、撤销和恢复须经过用户确认；模型不能调用确认接口自行批准。
 - API Key、环境文件、数据库、运行日志、上传材料、版本文件和完整本地验收记录不纳入新提交。
 - **证据质量检查仍是告警机制**，不保证逐句事实正确，也尚未形成覆盖全部研究任务的自动补检索闭环。
-- **默认面向本地单用户运行**。知识库目前是管理上下文，尚未提供按库检索隔离或多用户权限控制；聊天历史主要保存在浏览器会话。
+- **默认面向本地单用户运行**。库内检索入口和显式 `knowledge_base_id` 范围支持按库检索；普通聊天、研究和其他工具仍可能使用其他库的资料，尚无多用户权限控制。聊天历史主要保存在浏览器会话。
 - 不支持任意 PDF / Excel 原文编辑或任意 Word 原文覆盖；Markdown 导出与 Word 版本恢复的能力不同。
 
 公开部署需另行配置身份认证、访问控制、HTTPS、上传容量限制与备份。OCR、视觉处理及复杂业务的实际效果应另行评估，不能由本轮合成材料验收推断。

@@ -1,0 +1,1118 @@
+{
+  "capacity": {
+    "baseline": {
+      "chunks_per_file": 20,
+      "max_p95_ms": 3000,
+      "max_rss_mb": 512,
+      "results": [
+        {
+          "files": 10,
+          "chunks": 200,
+          "fts_chunks": 200,
+          "source_bytes": 52290,
+          "database_bytes": 1081344,
+          "ingest_seconds": 0.244,
+          "query_ms": [
+            219.33,
+            207.08,
+            208.53,
+            207.74,
+            137.83
+          ],
+          "p95_ms": 219.33,
+          "peak_rss_mb": 78.77,
+          "hits_at_5": 5,
+          "queries": 5,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 100,
+          "chunks": 2000,
+          "fts_chunks": 2000,
+          "source_bytes": 522900,
+          "database_bytes": 6856704,
+          "ingest_seconds": 2.437,
+          "query_ms": [
+            1268.1,
+            1294.08,
+            1241.25,
+            1262.93,
+            1266.68
+          ],
+          "p95_ms": 1294.08,
+          "peak_rss_mb": 236.11,
+          "hits_at_5": 5,
+          "queries": 5,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 500,
+          "chunks": 10000,
+          "fts_chunks": 10000,
+          "source_bytes": 2614500,
+          "database_bytes": 33521664,
+          "ingest_seconds": 12.186,
+          "query_ms": [
+            6501.39,
+            6414.44,
+            6381.19,
+            6419.81,
+            6361.37
+          ],
+          "p95_ms": 6501.39,
+          "peak_rss_mb": 908.56,
+          "hits_at_5": 5,
+          "queries": 5,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": false
+        }
+      ]
+    },
+    "hybrid_optimized": {
+      "chunks_per_file": 20,
+      "max_p95_ms": 3000,
+      "max_rss_mb": 512,
+      "results": [
+        {
+          "files": 10,
+          "chunks": 200,
+          "fts_chunks": 200,
+          "source_bytes": 52290,
+          "database_bytes": 1277952,
+          "ingest_seconds": 0.275,
+          "query_ms": [
+            14.22,
+            10.2,
+            9.9,
+            9.81,
+            9.88
+          ],
+          "p95_ms": 14.22,
+          "peak_rss_mb": 63.0,
+          "hits_at_5": 5,
+          "queries": 5,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 100,
+          "chunks": 2000,
+          "fts_chunks": 2000,
+          "source_bytes": 522900,
+          "database_bytes": 9142272,
+          "ingest_seconds": 2.608,
+          "query_ms": [
+            51.96,
+            49.21,
+            46.05,
+            46.33,
+            47.34
+          ],
+          "p95_ms": 51.96,
+          "peak_rss_mb": 66.37,
+          "hits_at_5": 5,
+          "queries": 5,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 500,
+          "chunks": 10000,
+          "fts_chunks": 10000,
+          "source_bytes": 2614500,
+          "database_bytes": 44900352,
+          "ingest_seconds": 10.913,
+          "query_ms": [
+            235.09,
+            226.29,
+            226.31,
+            225.81,
+            230.83
+          ],
+          "p95_ms": 235.09,
+          "peak_rss_mb": 65.18,
+          "hits_at_5": 5,
+          "queries": 5,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 1000,
+          "chunks": 20000,
+          "fts_chunks": 20000,
+          "source_bytes": 5229000,
+          "database_bytes": 87126016,
+          "ingest_seconds": 20.915,
+          "query_ms": [
+            461.11,
+            455.36,
+            456.92,
+            451.98,
+            453.41
+          ],
+          "p95_ms": 461.11,
+          "peak_rss_mb": 64.74,
+          "hits_at_5": 5,
+          "queries": 5,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 2000,
+          "chunks": 40000,
+          "fts_chunks": 40000,
+          "source_bytes": 10458000,
+          "database_bytes": 174985216,
+          "ingest_seconds": 43.897,
+          "query_ms": [
+            1429.47,
+            918.54,
+            910.31,
+            910.72,
+            915.38
+          ],
+          "p95_ms": 1429.47,
+          "peak_rss_mb": 70.24,
+          "hits_at_5": 5,
+          "queries": 5,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 5000,
+          "chunks": 100000,
+          "fts_chunks": 100000,
+          "source_bytes": 26145000,
+          "database_bytes": 434360320,
+          "ingest_seconds": 100.438,
+          "query_ms": [
+            2305.95,
+            2311.29,
+            2307.73,
+            2298.15,
+            2310.32
+          ],
+          "p95_ms": 2311.29,
+          "peak_rss_mb": 68.94,
+          "hits_at_5": 5,
+          "queries": 5,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        }
+      ]
+    },
+    "full_pipeline_5000_probe": {
+      "chunks_per_file": 20,
+      "max_p95_ms": 3000,
+      "max_rss_mb": 512,
+      "results": [
+        {
+          "files": 5000,
+          "chunks": 100000,
+          "fts_chunks": 100000,
+          "source_bytes": 26145000,
+          "database_bytes": 435601408,
+          "ingest_seconds": 146.917,
+          "query_ms": [
+            6274.52,
+            3235.76,
+            2598.67,
+            2607.45,
+            2606.28
+          ],
+          "p95_ms": 6274.52,
+          "peak_rss_mb": 78.26,
+          "hits_at_5": 5,
+          "queries": 5,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": false
+        }
+      ]
+    },
+    "full_pipeline": {
+      "chunks_per_file": 20,
+      "max_p95_ms": 3000,
+      "max_rss_mb": 512,
+      "query_count": 20,
+      "results": [
+        {
+          "files": 100,
+          "chunks": 2000,
+          "fts_chunks": 2000,
+          "source_bytes": 522900,
+          "database_bytes": 9367552,
+          "ingest_seconds": 2.661,
+          "query_ms": [
+            60.45,
+            53.62,
+            53.14,
+            53.29,
+            53.7,
+            53.01,
+            53.05,
+            53.16,
+            53.1,
+            53.28,
+            53.6,
+            53.42,
+            53.43,
+            53.01,
+            53.7,
+            53.22,
+            54.96,
+            55.28,
+            55.37,
+            53.95
+          ],
+          "p95_ms": 55.37,
+          "peak_rss_mb": 65.32,
+          "hits_at_5": 20,
+          "queries": 20,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 500,
+          "chunks": 10000,
+          "fts_chunks": 10000,
+          "source_bytes": 2614500,
+          "database_bytes": 44998656,
+          "ingest_seconds": 12.033,
+          "query_ms": [
+            245.65,
+            245.2,
+            240.1,
+            243.47,
+            240.62,
+            246.31,
+            240.39,
+            239.88,
+            239.94,
+            246.06,
+            240.55,
+            240.79,
+            241.17,
+            244.96,
+            240.89,
+            240.15,
+            240.58,
+            245.72,
+            240.34,
+            239.79
+          ],
+          "p95_ms": 246.06,
+          "peak_rss_mb": 65.99,
+          "hits_at_5": 20,
+          "queries": 20,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 1000,
+          "chunks": 20000,
+          "fts_chunks": 20000,
+          "source_bytes": 5229000,
+          "database_bytes": 87531520,
+          "ingest_seconds": 22.704,
+          "query_ms": [
+            486.36,
+            490.03,
+            479.14,
+            480.54,
+            484.08,
+            479.66,
+            484.02,
+            479.83,
+            481.64,
+            482.31,
+            486.02,
+            479.86,
+            486.3,
+            493.45,
+            486.57,
+            490.34,
+            486.51,
+            484.22,
+            498.35,
+            480.14
+          ],
+          "p95_ms": 493.45,
+          "peak_rss_mb": 67.03,
+          "hits_at_5": 20,
+          "queries": 20,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 2000,
+          "chunks": 40000,
+          "fts_chunks": 40000,
+          "source_bytes": 10458000,
+          "database_bytes": 175452160,
+          "ingest_seconds": 47.628,
+          "query_ms": [
+            998.69,
+            989.27,
+            988.7,
+            988.95,
+            985.96,
+            989.94,
+            990.23,
+            993.92,
+            988.45,
+            1015.2,
+            994.58,
+            991.94,
+            986.77,
+            988.48,
+            996.98,
+            984.46,
+            984.6,
+            983.06,
+            985.62,
+            979.59
+          ],
+          "p95_ms": 998.69,
+          "peak_rss_mb": 69.82,
+          "hits_at_5": 20,
+          "queries": 20,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 3000,
+          "chunks": 60000,
+          "fts_chunks": 60000,
+          "source_bytes": 15687000,
+          "database_bytes": 261959680,
+          "ingest_seconds": 76.764,
+          "query_ms": [
+            1652.58,
+            1522.63,
+            1506.58,
+            1508.22,
+            1504.74,
+            1510.84,
+            1505.8,
+            1516.7,
+            1498.93,
+            1506.59,
+            1503.7,
+            1513.92,
+            1507.48,
+            1513.86,
+            1507.23,
+            1512.49,
+            1512.98,
+            1504.76,
+            1499.02,
+            1500.53
+          ],
+          "p95_ms": 1522.63,
+          "peak_rss_mb": 72.73,
+          "hits_at_5": 20,
+          "queries": 20,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 4000,
+          "chunks": 80000,
+          "fts_chunks": 80000,
+          "source_bytes": 20916000,
+          "database_bytes": 348495872,
+          "ingest_seconds": 108.402,
+          "query_ms": [
+            2063.14,
+            2053.99,
+            2033.79,
+            2049.04,
+            2040.53,
+            2063.57,
+            2033.85,
+            2049.94,
+            2047.62,
+            2052.38,
+            2037.2,
+            2062.92,
+            2045.83,
+            2046.57,
+            2046.43,
+            2049.36,
+            2046.09,
+            2049.04,
+            2054.18,
+            2045.45
+          ],
+          "p95_ms": 2063.14,
+          "peak_rss_mb": 74.18,
+          "hits_at_5": 20,
+          "queries": 20,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 5000,
+          "chunks": 100000,
+          "fts_chunks": 100000,
+          "source_bytes": 26145000,
+          "database_bytes": 435511296,
+          "ingest_seconds": 148.722,
+          "query_ms": [
+            2605.18,
+            2612.6,
+            2606.01,
+            2604.12,
+            2591.29,
+            2584.89,
+            2592.19,
+            2573.31,
+            2591.98,
+            2603.84,
+            2595.58,
+            2593.96,
+            2599.21,
+            2610.76,
+            2597.35,
+            2600.61,
+            2595.79,
+            2598.72,
+            2596.02,
+            2598.84
+          ],
+          "p95_ms": 2610.76,
+          "peak_rss_mb": 78.52,
+          "hits_at_5": 20,
+          "queries": 20,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": true
+        },
+        {
+          "files": 6000,
+          "chunks": 120000,
+          "fts_chunks": 120000,
+          "source_bytes": 31374000,
+          "database_bytes": 522141696,
+          "ingest_seconds": 184.632,
+          "query_ms": [
+            3179.11,
+            3178.07,
+            3171.38,
+            3155.82,
+            3155.24,
+            3173.22,
+            3164.12,
+            3156.63,
+            3164.34,
+            3173.26,
+            3180.36,
+            3180.86,
+            3162.88,
+            3176.49,
+            3176.31,
+            3179.08,
+            3152.86,
+            3167.78,
+            3164.51,
+            3187.04
+          ],
+          "p95_ms": 3180.86,
+          "peak_rss_mb": 81.87,
+          "hits_at_5": 20,
+          "queries": 20,
+          "fallbacks": 0,
+          "integrity": "ok",
+          "passed": false
+        }
+      ]
+    }
+  },
+  "single_document_limits": [
+    {
+      "characters": 100000,
+      "source_bytes": 299978,
+      "chunks": 125,
+      "database_growth_bytes": 1826816,
+      "ingest_seconds": 0.374,
+      "query_ms": 14.14,
+      "peak_rss_mb": 64.95,
+      "evidence_locatable": true
+    },
+    {
+      "characters": 1000000,
+      "source_bytes": 2999978,
+      "chunks": 1250,
+      "database_growth_bytes": 18124800,
+      "ingest_seconds": 2.316,
+      "query_ms": 33.62,
+      "peak_rss_mb": 85.63,
+      "evidence_locatable": true
+    },
+    {
+      "characters": 5000000,
+      "source_bytes": 14999978,
+      "chunks": 6250,
+      "database_growth_bytes": 92315648,
+      "ingest_seconds": 10.108,
+      "query_ms": 159.14,
+      "peak_rss_mb": 181.3,
+      "evidence_locatable": true
+    },
+    {
+      "file": "too_many_characters.txt",
+      "rejected": true,
+      "registered": false,
+      "error_code": "INVALID_FILE_CONTENT"
+    },
+    {
+      "file": "too_many_bytes.txt",
+      "rejected": true,
+      "registered": false,
+      "error_code": "INVALID_FILE_CONTENT"
+    }
+  ],
+  "uci_aggregate_checks": [
+    {
+      "file": "student_dropout_data.csv",
+      "operation": "count",
+      "field": null,
+      "group_by": null,
+      "actual": 4424,
+      "passed": true,
+      "evidence_locatable": true
+    },
+    {
+      "file": "student_dropout_data.csv",
+      "operation": "count",
+      "field": null,
+      "group_by": "Target",
+      "actual": {
+        "Dropout": 1421,
+        "Graduate": 2209,
+        "Enrolled": 794
+      },
+      "passed": true,
+      "evidence_locatable": true
+    },
+    {
+      "file": "student_performance_student-mat.csv",
+      "operation": "count",
+      "field": null,
+      "group_by": null,
+      "actual": 395,
+      "passed": true,
+      "evidence_locatable": true
+    },
+    {
+      "file": "student_performance_student-mat.csv",
+      "operation": "sum",
+      "field": "absences",
+      "group_by": null,
+      "actual": 2255,
+      "passed": true,
+      "evidence_locatable": true
+    },
+    {
+      "file": "student_performance_student-mat.csv",
+      "operation": "avg",
+      "field": "G3",
+      "group_by": null,
+      "actual": 10.41519,
+      "passed": true,
+      "evidence_locatable": true
+    },
+    {
+      "file": "student_performance_student-por.csv",
+      "operation": "count",
+      "field": null,
+      "group_by": null,
+      "actual": 649,
+      "passed": true,
+      "evidence_locatable": true
+    },
+    {
+      "file": "student_performance_student-por.csv",
+      "operation": "sum",
+      "field": "absences",
+      "group_by": null,
+      "actual": 2375,
+      "passed": true,
+      "evidence_locatable": true
+    },
+    {
+      "file": "student_performance_student-por.csv",
+      "operation": "avg",
+      "field": "G3",
+      "group_by": null,
+      "actual": 11.906009,
+      "passed": true,
+      "evidence_locatable": true
+    }
+  ],
+  "uci_initial_live": {
+    "model": "deepseek-flash",
+    "runs": [
+      {
+        "label": "数学课程",
+        "http_status": 200,
+        "status": "completed",
+        "seconds": 9.87,
+        "checks_total": 3,
+        "checks_passed": 3
+      },
+      {
+        "label": "葡语课程",
+        "http_status": 502,
+        "status": "llm_api_error",
+        "seconds": 6.653,
+        "checks_total": 3,
+        "checks_passed": 0
+      },
+      {
+        "label": "高校学业状态",
+        "http_status": 502,
+        "status": "llm_api_error",
+        "seconds": 18.925,
+        "checks_total": 2,
+        "checks_passed": 0
+      },
+      {
+        "label": "真实模型文档问答",
+        "http_status": 200,
+        "status": "completed",
+        "seconds": 3.365,
+        "checks_total": 0,
+        "checks_passed": 0
+      },
+      {
+        "label": "修复后 / 数学课程",
+        "http_status": 200,
+        "status": "completed",
+        "seconds": 5.305,
+        "checks_total": 3,
+        "checks_passed": 3
+      },
+      {
+        "label": "修复后 / 葡语课程",
+        "http_status": 200,
+        "status": "completed",
+        "seconds": 5.501,
+        "checks_total": 3,
+        "checks_passed": 3
+      },
+      {
+        "label": "修复后 / 高校学业状态",
+        "http_status": 200,
+        "status": "completed",
+        "seconds": 10.638,
+        "checks_total": 2,
+        "checks_passed": 2
+      }
+    ],
+    "fts_total": 203646,
+    "sqlite_integrity": "ok"
+  },
+  "aggregate_budget_comparison": [
+    {
+      "label": "数学课程",
+      "status": "completed",
+      "seconds": 7.113,
+      "peak_model_input_tokens": 14618,
+      "previous_peak_model_input_tokens": 18019,
+      "checks_total": 3,
+      "checks_passed": 3
+    },
+    {
+      "label": "葡语课程",
+      "status": "completed",
+      "seconds": 5.23,
+      "peak_model_input_tokens": 14524,
+      "previous_peak_model_input_tokens": 17937,
+      "checks_total": 3,
+      "checks_passed": 3
+    },
+    {
+      "label": "高校学业状态",
+      "status": "completed",
+      "seconds": 11.597,
+      "peak_model_input_tokens": 7203,
+      "previous_peak_model_input_tokens": 15931,
+      "checks_total": 2,
+      "checks_passed": 2
+    }
+  ],
+  "bge_m3_retrieval": {
+    "chunks": 38,
+    "questions": 24,
+    "dense_min_cosine": 0.5,
+    "runs": {
+      "hash": {
+        "hit_at_1": 12,
+        "hit_at_5": 12,
+        "median_ms": 6.72
+      },
+      "bge_m3_hybrid": {
+        "hit_at_1": 21,
+        "hit_at_5": 23,
+        "median_ms": 30.18
+      }
+    },
+    "original_source_line_confirmed": 36
+  },
+  "uci_live_repeat": {
+    "chat": {
+      "completed": 6,
+      "oracle_checks_correct": 16,
+      "source_locations_confirmed": 16,
+      "latency_ms": {
+        "min": 4930.44,
+        "median": 6555.51,
+        "max": 14765.96
+      },
+      "peak_input_tokens": 15619
+    },
+    "retrieval": {
+      "hash": {
+        "small": {
+          "total": 24,
+          "hit_at_1": 12,
+          "hit_at_5": 12,
+          "http_latency": {
+            "median_ms": 19.31,
+            "p95_ms": 24.59,
+            "min_ms": 15.09,
+            "max_ms": 27.11,
+            "samples": 72
+          },
+          "by_language": {
+            "en_or_identifier": {
+              "total": 12,
+              "hit_at_1": 12,
+              "hit_at_5": 12
+            },
+            "zh": {
+              "total": 12,
+              "hit_at_1": 0,
+              "hit_at_5": 0
+            }
+          }
+        },
+        "small_new": {
+          "total": 8,
+          "hit_at_1": 4,
+          "hit_at_5": 4,
+          "http_latency": {
+            "median_ms": 19.47,
+            "p95_ms": 25.04,
+            "min_ms": 15.35,
+            "max_ms": 25.04,
+            "samples": 8
+          },
+          "by_language": {
+            "en_or_identifier": {
+              "total": 4,
+              "hit_at_1": 4,
+              "hit_at_5": 4
+            },
+            "zh": {
+              "total": 4,
+              "hit_at_1": 0,
+              "hit_at_5": 0
+            }
+          }
+        },
+        "mixed": {
+          "total": 24,
+          "hit_at_1": 12,
+          "hit_at_5": 12,
+          "http_latency": {
+            "median_ms": 127.07,
+            "p95_ms": 231.94,
+            "min_ms": 118.07,
+            "max_ms": 237.55,
+            "samples": 24
+          },
+          "by_language": {
+            "en_or_identifier": {
+              "total": 12,
+              "hit_at_1": 12,
+              "hit_at_5": 12
+            },
+            "zh": {
+              "total": 12,
+              "hit_at_1": 0,
+              "hit_at_5": 0
+            }
+          }
+        },
+        "anchor": {
+          "total": 5,
+          "hit_at_1": 5,
+          "hit_at_5": 5,
+          "http_latency": {
+            "median_ms": 126.27,
+            "p95_ms": 127.61,
+            "min_ms": 123.73,
+            "max_ms": 127.61,
+            "samples": 5
+          },
+          "by_language": {
+            "en_or_identifier": {
+              "total": 5,
+              "hit_at_1": 5,
+              "hit_at_5": 5
+            }
+          }
+        }
+      },
+      "bge_m3": {
+        "small": {
+          "total": 24,
+          "hit_at_1": 20,
+          "hit_at_5": 23,
+          "http_latency": {
+            "median_ms": 39.8,
+            "p95_ms": 47.2,
+            "min_ms": 26.37,
+            "max_ms": 92.36,
+            "samples": 72
+          },
+          "by_language": {
+            "en_or_identifier": {
+              "total": 12,
+              "hit_at_1": 12,
+              "hit_at_5": 12
+            },
+            "zh": {
+              "total": 12,
+              "hit_at_1": 8,
+              "hit_at_5": 11
+            }
+          }
+        },
+        "small_new": {
+          "total": 8,
+          "hit_at_1": 8,
+          "hit_at_5": 8,
+          "http_latency": {
+            "median_ms": 31.79,
+            "p95_ms": 36.84,
+            "min_ms": 29.34,
+            "max_ms": 36.84,
+            "samples": 8
+          },
+          "by_language": {
+            "en_or_identifier": {
+              "total": 4,
+              "hit_at_1": 4,
+              "hit_at_5": 4
+            },
+            "zh": {
+              "total": 4,
+              "hit_at_1": 4,
+              "hit_at_5": 4
+            }
+          }
+        },
+        "mixed": {
+          "total": 24,
+          "hit_at_1": 16,
+          "hit_at_5": 20,
+          "http_latency": {
+            "median_ms": 285.5,
+            "p95_ms": 301.85,
+            "min_ms": 263.4,
+            "max_ms": 304.55,
+            "samples": 24
+          },
+          "by_language": {
+            "en_or_identifier": {
+              "total": 12,
+              "hit_at_1": 12,
+              "hit_at_5": 12
+            },
+            "zh": {
+              "total": 12,
+              "hit_at_1": 4,
+              "hit_at_5": 8
+            }
+          }
+        },
+        "anchor": {
+          "total": 5,
+          "hit_at_1": 5,
+          "hit_at_5": 5,
+          "http_latency": {
+            "median_ms": 268.78,
+            "p95_ms": 278.18,
+            "min_ms": 266.62,
+            "max_ms": 278.18,
+            "samples": 5
+          },
+          "by_language": {
+            "en_or_identifier": {
+              "total": 5,
+              "hit_at_1": 5,
+              "hit_at_5": 5
+            }
+          }
+        }
+      }
+    },
+    "sqlite": {
+      "integrity": "ok",
+      "chunks": 13468,
+      "dense_vectors": 13468,
+      "hash_vectors": 13468
+    }
+  },
+  "evidence_verification": {
+    "retrieval": {
+      "small": {
+        "raw": {
+          "hit_at_1": 20,
+          "hit_at_5": 23,
+          "median_ms": 38.55
+        },
+        "verified": {
+          "hit_at_1": 20,
+          "hit_at_5": 23,
+          "median_ms": 38.69
+        },
+        "previous": {
+          "hit_at_1": 20,
+          "hit_at_5": 23
+        },
+        "passed": true
+      },
+      "small_new": {
+        "raw": {
+          "hit_at_1": 8,
+          "hit_at_5": 8,
+          "median_ms": 39.86
+        },
+        "verified": {
+          "hit_at_1": 8,
+          "hit_at_5": 8,
+          "median_ms": 40.03
+        },
+        "previous": {
+          "hit_at_1": 8,
+          "hit_at_5": 8
+        },
+        "passed": true
+      },
+      "mixed": {
+        "raw": {
+          "hit_at_1": 16,
+          "hit_at_5": 20,
+          "median_ms": 320.31
+        },
+        "verified": {
+          "hit_at_1": 17,
+          "hit_at_5": 20,
+          "median_ms": 304.59
+        },
+        "previous": {
+          "hit_at_1": 16,
+          "hit_at_5": 20
+        },
+        "passed": true
+      },
+      "anchor": {
+        "raw": {
+          "hit_at_1": 5,
+          "hit_at_5": 5,
+          "median_ms": 272.55
+        },
+        "verified": {
+          "hit_at_1": 5,
+          "hit_at_5": 5,
+          "median_ms": 271.71
+        },
+        "previous": {
+          "hit_at_1": 5,
+          "hit_at_5": 5
+        },
+        "passed": true
+      }
+    },
+    "scenarios": [
+      {
+        "case": "one_retry",
+        "ms": 562.12,
+        "passed": true,
+        "decision": "supported",
+        "attempts": 2,
+        "range": [
+          "0",
+          "20"
+        ]
+      },
+      {
+        "case": "same_scope_abstain",
+        "ms": 554.95,
+        "passed": true,
+        "decision": "insufficient_evidence",
+        "attempts": 2
+      },
+      {
+        "case": "missing_field_abstain",
+        "ms": 556.26,
+        "passed": true,
+        "decision": "insufficient_evidence",
+        "attempts": 2
+      }
+    ],
+    "table_chat_completed": 6,
+    "table_checks_correct_and_locatable": 16,
+    "dspy": {
+      "framework": "DSPy Evaluate",
+      "version": "3.5.0",
+      "questions": 12,
+      "runs": {
+        "raw": {
+          "score": 50.0,
+          "passed": 6,
+          "categories": {
+            "correct_grounded_evidence": 6,
+            "wrong_source": 2,
+            "unsupported_evidence_returned": 4
+          }
+        },
+        "verified": {
+          "score": 100.0,
+          "passed": 12,
+          "categories": {
+            "correct_grounded_evidence": 8,
+            "correct_abstention": 4
+          }
+        }
+      }
+    },
+    "pytest": {
+      "passed": 884,
+      "failed": 0,
+      "elapsed_s": 98.05
+    }
+  }
+}

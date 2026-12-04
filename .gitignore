@@ -26,5 +26,7 @@ data/uploads/
 data/versions/
 # Full local audit responses, traces and machine-specific diagnostic reports.
 docs/validation/
+docs/benchmarks/*.json
+!docs/benchmarks/public_summary.json
 docs/REAL_ENV_VALIDATION_2026-10-19.md
 docs/FIXES_REAL_VALIDATION_2026-10-19.md

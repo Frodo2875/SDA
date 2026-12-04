@@ -3,8 +3,8 @@
 from backend.services.document_index import (
     index_document,
     parse_pdf,
-    retrieve_document,
 )
+from backend.services.document_verification import retrieve_verified_document as retrieve_document
 from backend.services.visual_understanding import (
     classify_document,
     extract_key_fields,

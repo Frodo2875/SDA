@@ -28,6 +28,7 @@ class Evidence(BaseModel):
         "presentation",
         "txt",
         "json",
+        "xml",
         "csv",
     ] | None = None
     file_id: str
@@ -531,8 +532,10 @@ def _infer_locator_type(values: dict[str, Any]) -> str | None:
         return "presentation"
     if file_name.endswith(".txt"):
         return "txt"
-    if file_name.endswith(".json"):
+    if file_name.endswith((".json", ".jsonl", ".ndjson")):
         return "json"
-    if file_name.endswith(".csv"):
+    if file_name.endswith(".xml"):
+        return "xml"
+    if file_name.endswith((".csv", ".tsv")):
         return "csv"
     return None

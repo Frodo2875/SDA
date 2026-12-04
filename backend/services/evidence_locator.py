@@ -53,7 +53,7 @@ def locate_evidence(
             location = _locate_excel(evidence, record, path)
         elif record["file_type"] == "csv":
             location = _locate_csv(evidence, record, path)
-        elif record["file_type"] in {"pdf", "word", "presentation", "txt", "json", "markdown"}:
+        elif record["file_type"] in {"pdf", "word", "presentation", "txt", "json", "xml", "markdown"}:
             location = _locate_document(evidence, record)
         elif record["file_type"] == "image":
             location = _locate_image(evidence, record, path)
@@ -89,7 +89,7 @@ def _locate_document(
     evidence: dict[str, Any], record: dict[str, Any]
 ) -> dict[str, Any]:
     chunks = database.get_document_chunks(record["file_id"])
-    if record["file_type"] == "markdown" and evidence.get("chunk_id"):
+    if evidence.get("chunk_id"):
         # A split block can contain several chunks. Never highlight its first
         # chunk when the citation names a later one (or an obsolete chunk).
         chunks = [item for item in chunks if item.get("chunk_id") == evidence["chunk_id"]]
@@ -183,6 +183,8 @@ def _locate_document(
         }
     if record["file_type"] == "txt":
         return {**base, "location_type": "txt", "line_number": base["line_number"]}
+    if record["file_type"] == "xml":
+        return {**base, "location_type": "xml", "xml_path": metadata.get("xml_path")}
     if record["file_type"] == "json":
         return {**base, "location_type": "json", "json_path": base["json_path"]}
     return {

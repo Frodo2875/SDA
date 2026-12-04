@@ -110,13 +110,24 @@ def block_to_chunks(
         chunk_id = hashlib.sha256(
             f"{block.block_id}:{offset}:{text_hash}".encode("utf-8")
         ).hexdigest()[:32]
+        block_payload = block.model_dump()
+        # Keep the canonical block once. Repeating a multi-megabyte paragraph
+        # in every chunk makes index size grow quadratically with source size.
+        if offset:
+            block_payload["content"] = text
         block_metadata = {
             **(metadata or {}),
             "source_type": source_type,
             "block_id": block.block_id,
             "block_type": block.block_type,
-            "block": block.model_dump(),
+            "block": block_payload,
         }
+        if len(parts) > 1:
+            block_metadata["block_content_scope"] = "chunk" if offset else "full"
+            block_metadata["block_content_start"] = offset * step
+            block_metadata["block_content_end"] = offset * step + len(text)
+            if offset and block_metadata.get("content") == block.content:
+                block_metadata["content"] = text
         if block.parent_id is not None:
             block_metadata["parent_id"] = block.parent_id
         if block.source_parser is not None:
@@ -169,7 +180,8 @@ def blocks_from_chunks(chunks: list[dict[str, Any]]) -> list[DocumentBlock]:
     """Read V3.5 Blocks from chunk metadata and safely ignore legacy chunks."""
     blocks: list[DocumentBlock] = []
     seen: set[str] = set()
-    for chunk in chunks:
+    # Prefer the canonical full block even when callers reorder chunks.
+    for chunk in sorted(chunks, key=lambda row: int(row.get("chunk_index", 0))):
         payload = (chunk.get("metadata") or {}).get("block")
         if not isinstance(payload, dict):
             continue

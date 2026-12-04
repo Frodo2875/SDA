@@ -31,6 +31,12 @@ SUPPORTED_FILES = {
     ".pptx": ("presentation", 0),
     ".txt": ("txt", 0),
     ".json": ("json", 0),
+    ".jsonl": ("json", 0),
+    ".ndjson": ("json", 0),
+    ".xml": ("xml", 0),
+    ".tsv": ("csv", 0),
+    ".md": ("markdown", 0),
+    ".markdown": ("markdown", 0),
     ".csv": ("csv", 0),
 }
 

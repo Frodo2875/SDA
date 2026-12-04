@@ -26,6 +26,26 @@ class KnowledgeFile(BaseModel):
     file_id: str = Field(pattern=r"^[0-9a-f]{32}$")
 
 
+class KnowledgeSearch(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    query: str = Field(min_length=1, max_length=2000)
+    top_k: int = Field(default=5, ge=1, le=20)
+    verify_evidence: bool = False
+
+
+@router.post("/{knowledge_base_id}/search", response_model=None)
+async def search_knowledge(knowledge_base_id: str, request: KnowledgeSearch):
+    if repository.get(knowledge_base_id) is None:
+        return failure("KNOWLEDGE_NOT_FOUND", "知识库不存在")
+    if request.verify_evidence:
+        from backend.services.document_verification import retrieve_verified_document
+
+        return retrieve_verified_document({"knowledge_base_id": knowledge_base_id}, request.query, request.top_k)
+    from backend.services.document_index import retrieve_document
+
+    return retrieve_document({"knowledge_base_id": knowledge_base_id}, request.query, request.top_k)
+
+
 def failure(code: str, message: str, status: int = 404, data: Any = None) -> JSONResponse:
     return JSONResponse(status_code=status, content={"ok": False, "data": data, "error_code": code, "message": message})
 

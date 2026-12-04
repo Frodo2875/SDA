@@ -251,19 +251,19 @@ def test_upload_and_file_filter_http_api(data_dir: Path) -> None:
 def test_retrieval_uses_existing_embedding_and_factory(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     embedded: list[str] = []
     created: list[UnifiedEvidence] = []
-    original_embed = embedding_service.LocalHashEmbeddingProvider.embed_documents
+    original_embed = embedding_service.LocalHashEmbeddingProvider.embed_sparse
     original_factory = UnifiedEvidenceFactory.local
 
-    def embed(self: embedding_service.LocalHashEmbeddingProvider, texts: list[str]) -> list[list[float]]:
-        embedded.extend(texts)
-        return original_embed(self, texts)
+    def embed(self: embedding_service.LocalHashEmbeddingProvider, text: str) -> dict[int, float]:
+        embedded.append(text)
+        return original_embed(self, text)
 
     def local(self: UnifiedEvidenceFactory, **values: Any) -> UnifiedEvidence:
         result = original_factory(self, **values)
         created.append(result)
         return result
 
-    monkeypatch.setattr(embedding_service.LocalHashEmbeddingProvider, "embed_documents", embed)
+    monkeypatch.setattr(embedding_service.LocalHashEmbeddingProvider, "embed_sparse", embed)
     monkeypatch.setattr(UnifiedEvidenceFactory, "local", local)
     uploaded = save_uploaded_file("factory.md", b"# Setup\ninstall starlight")
     result = retrieve_document({"file_id": uploaded["data"]["file_id"]}, "install starlight")

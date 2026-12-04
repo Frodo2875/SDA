@@ -214,6 +214,10 @@ def list_knowledge_files(identifier: str) -> list[dict[str, Any]]:
     return knowledge_request("GET", f"/{identifier}/files")
 
 
+def search_knowledge(identifier: str, query: str) -> dict[str, Any]:
+    return knowledge_request("POST", f"/{identifier}/search", json={"query": query, "verify_evidence": True})
+
+
 def attach_knowledge_file(identifier: str, file_id: str) -> dict[str, Any]:
     return knowledge_request("POST", f"/{identifier}/files", json={"file_id": file_id})
 

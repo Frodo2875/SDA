@@ -25,6 +25,13 @@ class KnowledgeRepository:
                        f.lifecycle_status, f.index_status, f.queryable
                 FROM knowledge_base_files k JOIN files f ON f.file_id = k.file_id
             """)]
+            counts = {row["knowledge_base_id"]: row["chunk_count"] for row in connection.execute("""
+                SELECT k.knowledge_base_id, COUNT(c.chunk_id) AS chunk_count
+                FROM knowledge_base_files k JOIN files f ON f.file_id = k.file_id
+                JOIN document_chunks c ON c.file_id = f.file_id
+                WHERE f.lifecycle_status = 'ready' AND f.queryable = 1 AND f.index_status = 'indexed'
+                GROUP BY k.knowledge_base_id
+            """)}
         grouped: dict[str, list[dict[str, Any]]] = {}
         for row in files:
             grouped.setdefault(row["knowledge_base_id"], []).append(row)
@@ -32,6 +39,7 @@ class KnowledgeRepository:
             members = grouped.get(record["knowledge_base_id"], [])
             active = [row for row in members if row["lifecycle_status"].lower() != "deleted"]
             record["file_count"] = len(active)
+            record["chunk_count"] = counts.get(record["knowledge_base_id"], 0)
             record["updated_at"] = max([record["updated_at"], *[max(row["updated_at"] or "", row["attached_at"]) for row in members]])
             failed = any(row["lifecycle_status"].lower() in {"failed", "cleanup_failed"} or row["index_status"] == "failed" for row in active)
             ready = all(row["lifecycle_status"].lower() in {"ready", "queryable"}

@@ -211,7 +211,7 @@ TOOL_REGISTRY = ToolRegistry(
         ),
         _spec(
             "retrieve_document",
-            "通过文件、类型、页码或 slide 过滤，从本地非结构化文档执行混合检索并返回 Evidence。",
+            "通过 knowledge_base_id、文件、类型、页码或 slide 过滤，从本地非结构化文档执行混合检索并返回 Evidence；显式指定知识库时仅返回该库资料。",
             RetrieveDocumentArguments,
             retrieve_document,
             retryable=True,

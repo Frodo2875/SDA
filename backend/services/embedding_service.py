@@ -30,12 +30,19 @@ class LocalHashEmbeddingProvider:
 
     def _embed(self, text: str) -> list[float]:
         vector = [0.0] * self.dimensions
+        for index, value in self.embed_sparse(text).items():
+            vector[index] = value
+        return vector
+
+    def embed_sparse(self, text: str) -> dict[int, float]:
+        """Same normalized feature hash as _embed, without a dense allocation."""
+        vector: dict[int, float] = {}
         for token in _tokens(text):
             digest = hashlib.sha256(token.encode("utf-8")).digest()
             index = int.from_bytes(digest[:4], "big") % self.dimensions
-            vector[index] += 1.0
-        norm = math.sqrt(sum(value * value for value in vector))
-        return [value / norm for value in vector] if norm else vector
+            vector[index] = vector.get(index, 0.0) + 1.0
+        norm = math.sqrt(sum(value * value for value in vector.values()))
+        return {index: value / norm for index, value in vector.items()} if norm else {}
 
 
 def get_default_embedding_provider() -> EmbeddingProvider:

@@ -66,6 +66,20 @@ def test_empty_create_does_not_call_api(ui: AppTest, monkeypatch: pytest.MonkeyP
     assert any("请输入" in item.value for item in ui.error)
 
 
+def test_scoped_search_shows_local_source_and_content(ui: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+    def search(identifier, query):
+        calls.append((identifier, query))
+        return {"evidence": [{"file_name": "学生.txt", "text_excerpt": "星河教学通知"}]}
+    monkeypatch.setattr(api_client, "search_knowledge", search)
+    enter(ui)
+    ui.text_input(key=f"knowledge-query-{RECORD['knowledge_base_id']}").set_value(" 教学通知 ")
+    next(button for button in ui.button if button.label == "检索").click().run()
+    assert not ui.exception
+    assert calls == [(RECORD["knowledge_base_id"], "教学通知")]
+    assert any(item.value == "星河教学通知" for item in ui.text)
+
+
 def test_chat_carries_context_and_preserves_existing_chat_contract(ui: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
     previous_session = ui.session_state.session_id
     calls = []

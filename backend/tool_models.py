@@ -57,10 +57,11 @@ class DuplicateRecordsArguments(FileIdArguments):
 
 
 class RetrievalScope(ToolArguments):
+    knowledge_base_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{32}$")
     file_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{32}$")
     file_ids: list[str] | None = None
     file_type: Literal[
-        "excel", "word", "pdf", "presentation", "txt", "json", "csv", "markdown"
+        "excel", "word", "pdf", "presentation", "txt", "json", "xml", "csv", "markdown"
     ] | None = None
     page: int | None = Field(default=None, ge=1)
     slide: int | None = Field(default=None, ge=1)

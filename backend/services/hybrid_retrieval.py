@@ -1,6 +1,10 @@
 """Reliable metadata-filtered keyword/vector fusion and bounded reranking."""
 
 import math
+import heapq
+import json
+import logging
+import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
@@ -8,12 +12,13 @@ from typing import Any, Protocol
 
 from backend import database
 from backend.services import embedding_service
-from backend.services.embedding_service import EmbeddingProvider
+from backend.services.embedding_service import EmbeddingProvider, LocalHashEmbeddingProvider
 
 
 RRF_K = 60
 VECTOR_MIN_SCORE = 0.12
 RERANK_TIMEOUT_SECONDS = 2.0
+LOGGER = logging.getLogger(__name__)
 
 
 class RerankProvider(Protocol):
@@ -40,6 +45,7 @@ class LocalReranker:
                 0.6 * float(row["combined_score"]) / max_combined
                 + 0.25 * max(0.0, float(row.get("vector_score", 0.0)))
                 + 0.15 * overlap
+                + 0.10 * max(0.0, float(row.get("semantic_score", 0.0)))
             )
             ranked.append({"chunk_id": row["chunk_id"], "score": round(min(1.0, score), 8)})
         ranked.sort(key=lambda item: (-float(item["score"]), str(item["chunk_id"])))
@@ -97,7 +103,22 @@ def hybrid_retrieve(
             "rerank_duration_ms": None,
         }
 
-    hybrid_candidates = _hybrid_order(_fuse(keyword_rows, vector_rows))[:candidate_limit]
+    semantic_rows = []
+    semantic_failure = False
+    model_dir = os.getenv("SDA_BGE_M3_MODEL_DIR", "").strip()
+    if model_dir and embedding_provider is None:
+        from backend.services import bge_m3
+
+        try:
+            semantic_rows = bge_m3.search(
+                model_dir, file_ids=file_ids, query=query, limit=candidate_limit,
+                page_no=page_no, metadata_filters=filters,
+            )
+        except Exception:
+            LOGGER.warning("BGE-M3 retrieval unavailable; continuing with the existing index", exc_info=True)
+            semantic_failure = True
+
+    hybrid_candidates = _hybrid_order(_fuse(keyword_rows, vector_rows, semantic_rows))[:candidate_limit]
     rerank_fallback = False
     rerank_reason = None
     rerank_started = time.perf_counter()
@@ -116,13 +137,14 @@ def hybrid_retrieve(
     return {
         "rows": rows,
         "retrieval_mode": "hybrid",
-        "fallback_used": rerank_fallback,
-        "warning": "RERANK_FALLBACK" if rerank_fallback else None,
-        "fallback_reason": rerank_reason,
+        "fallback_used": rerank_fallback or semantic_failure,
+        "warning": "RERANK_FALLBACK" if rerank_fallback else "BGE_M3_UNAVAILABLE" if semantic_failure else None,
+        "fallback_reason": rerank_reason or ("BGE_M3_UNAVAILABLE" if semantic_failure else None),
         "rerank_fallback": rerank_fallback,
         "rerank_fallback_reason": rerank_reason,
         "keyword_candidate_count": len(keyword_rows),
         "vector_candidate_count": len(vector_rows),
+        "semantic_candidate_count": len(semantic_rows),
         "top_n_count": len(hybrid_candidates),
         "top_k_count": len(rows),
         "hybrid_retrieval_duration_ms": _elapsed_ms(retrieval_started),
@@ -139,6 +161,24 @@ def _vector_retrieve(
     metadata_filters: dict[str, Any],
     provider: EmbeddingProvider,
 ) -> list[dict[str, Any]]:
+    if type(provider) is LocalHashEmbeddingProvider and provider.dimensions == 2048:
+        query_vector = provider.embed_sparse(query)
+
+        def candidates():
+            for chunk in database.DOCUMENT_REPOSITORY.iter_filtered(
+                file_ids=file_ids, page_no=page_no, metadata_filters=metadata_filters,
+            ):
+                encoded = chunk.pop("hash_vector_json", None)
+                vector = dict(json.loads(encoded)) if encoded else provider.embed_sparse(chunk["chunk_text"])
+                score = sum(value * vector.get(index, 0.0) for index, value in query_vector.items())
+                if score >= VECTOR_MIN_SCORE:
+                    chunk["vector_score"] = round(score, 8)
+                    yield chunk
+
+        return heapq.nsmallest(
+            limit, candidates(),
+            key=lambda row: (-row["vector_score"], str(row["file_id"]), int(row["chunk_index"])),
+        )
     chunks = [
         chunk
         for file_id in file_ids
@@ -171,10 +211,10 @@ def _vector_retrieve(
 
 
 def _fuse(
-    keyword_rows: list[dict[str, Any]], vector_rows: list[dict[str, Any]]
+    keyword_rows: list[dict[str, Any]], vector_rows: list[dict[str, Any]], semantic_rows: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     fused: dict[str, dict[str, Any]] = {}
-    for source, rows in (("keyword", keyword_rows), ("vector", vector_rows)):
+    for source, rows in (("keyword", keyword_rows), ("vector", vector_rows), ("semantic", semantic_rows)):
         for position, row in enumerate(rows, start=1):
             chunk_id = row["chunk_id"]
             item = fused.setdefault(
@@ -185,6 +225,8 @@ def _fuse(
             item["retrieval_sources"].append(source)
             if source == "vector":
                 item["vector_score"] = float(row["vector_score"])
+            elif source == "semantic":
+                item["semantic_score"] = float(row["semantic_score"])
             else:
                 item["keyword_position"] = position
                 item["keyword_score"] = round(1.0 / position, 8)

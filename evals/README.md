@@ -1,6 +1,6 @@
 # Evaluation fixtures
 
-该目录只保存固定评估输入和验收预期，不包含业务实现。
+该目录保存固定评估输入、验收预期和评测脚本。
 
 - `agent_cases.json`：自然语言任务、期望 Tool、Evidence 模式、状态和人工复核标记。
 - `coverage_manifest.json`：U/R/P/D/W/B/E 编号到 pytest 用例的固定映射。
@@ -54,3 +54,15 @@ python evals/run_v3_requirement_tests.py
 运行：`python evals/run_v4_final_evaluation.py`。所有 usable/accuracy/rate 仅表示固定离线
 样本与适配器契约通过率，不代表真实 OCR/手写模型的开放数据准确率；三个手写样本保留人工
 复核入口。不可获得的 Token/Cost 明确输出 `unavailable`。
+
+## DSPy 证据核验评测
+
+该脚本通过真实 HTTP 对比原检索与核验检索。正例要求首条证据来自 UCI 字段字典的正确行并能定位原文；核验模式还要求返回准确的上下限。负例要求在当前知识库没有支持材料时不给出证据结论。逐题错误类型写入 JSON。
+
+准备 `small`（仅 `student.txt`）、`mixed`（该字典和完整 `student-mat.jsonl`）与 `scalar_only`（仅 JSONL）三个知识库。字典取自 Student Performance 官方压缩包，混合库和字典库关联同一文件。启用 BGE-M3 并建好索引后，把三个知识库 ID 和 `dictionary` 文件 ID 写入 `fixture.json`。
+
+```bash
+python -m pip install -r evals/requirements-dspy.txt
+python evals/evaluate_document_verification.py \
+  --base-url http://127.0.0.1:8000 --fixture fixture.json --output /tmp/sda-dspy.json
+```

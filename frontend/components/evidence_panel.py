@@ -231,6 +231,11 @@ def render_location_preview(location: dict[str, Any]) -> None:
             )
             st.caption(f"Word · {position}")
             st.markdown(f"> {escape(str(location.get('text') or '（空）'))}")
+        elif location_type in {"xml", "json", "txt", "markdown", "presentation", "csv"}:
+            position = location.get("xml_path") or location.get("json_path")
+            position = position or location.get("line_number") or location.get("slide_number") or location.get("row_number")
+            st.caption(f"{location_type.upper()} · {position or location.get('chunk_id') or '—'}")
+            st.text(str(location.get("text") or location.get("target_value") or "（空）"))
 
 
 def _render_visual_review(location: dict[str, Any]) -> None:

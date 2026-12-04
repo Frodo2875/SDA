@@ -7,6 +7,7 @@ import pytest
 from openpyxl import Workbook
 
 from backend import agent, database
+from backend.llm_client import LLMAPIError
 from backend.services.evidence_locator import locate_evidence
 from backend.services.file_upload import save_uploaded_file
 from backend.services.source_router import route_source
@@ -115,6 +116,68 @@ def test_count_star_and_empty_matches_keep_truthful_provenance(inventory):
     assert empty["data"]["status"] == "not_found"
     assert empty["unified_evidence"] == []
     assert empty["data"]["aggregation"]["matched_rows"] == 0
+
+
+@pytest.mark.anyio
+async def test_large_aggregate_keeps_full_provenance_outside_model_context(tmp_path, monkeypatch):
+    monkeypatch.setattr(excel_utils, "DATA_DIR", tmp_path)
+    content = "课程,学分\n" + "".join(f"课程{i},3\n" for i in range(30))
+    upload = save_uploaded_file("课程明细.csv", content.encode())
+    file_id = upload["data"]["file_id"]
+
+    class AggregateClient:
+        async def create_chat_completion(self, messages, tools):
+            if messages[-1]["role"] != "tool":
+                return {"tool_calls": [{"id": "aggregate", "type": "function", "function": {
+                    "name": "aggregate_table", "arguments": json.dumps({
+                        "file_id": file_id, "sheet": "CSV", "operation": "sum", "field": "学分",
+                    }),
+                }}]}
+            payload = json.loads(messages[-1]["content"])
+            assert payload["data"]["results"][0]["value"] == 90
+            assert payload["data"]["aggregation"]["source_evidence_count"] == 30
+            assert 0 < len(payload["evidence_chain"]) <= 8
+            assert len(payload["evidence_chain"]) == len(payload["data"]["aggregation"]["source_evidence_ids"])
+            assert "unified_evidence" not in payload
+            return {"content": "学分合计 90。"}
+
+    response = await agent.run_agent("只用本地课程明细计算学分总和。", session_id="large-aggregate", client=AggregateClient())
+    assert response["status"] == "completed"
+    result = response["tool_calls"][0]["result"]
+    assert len(result["unified_evidence"]) == len(result["evidence_chain"]) == 30
+    assert locate_evidence(result["evidence_chain"][-1]["evidence_id"])["ok"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("group_by", [None, "类别"])
+async def test_model_failure_after_verified_aggregation_returns_values(inventory, group_by):
+    class FailingClient:
+        async def create_chat_completion(self, messages, tools):
+            if messages[-1]["role"] == "tool":
+                raise LLMAPIError("test upstream service failure")
+            return {"tool_calls": [{"id": "aggregate", "type": "function", "function": {
+                "name": "aggregate_table", "arguments": json.dumps({
+                    "file_id": inventory, "sheet": "物资", "operation": "sum",
+                    "field": "数量", **({"group_by": group_by} if group_by else {}),
+                }),
+            }}]}
+
+    response = await agent.run_agent("只用本地表格统计物资合计。", session_id="aggregate-failure", client=FailingClient())
+    assert response["status"] == "aggregate_fallback"
+    for expected in (["传感器", "22", "电池", "23"] if group_by else ["45"]):
+        assert expected in response["answer"]
+    evidence = response["tool_calls"][0]["result"]["evidence_chain"]
+    assert locate_evidence(evidence[-1]["evidence_id"])["ok"]
+
+
+def test_large_group_labels_keep_full_result_and_bound_model_json():
+    rows = [{"类别": f"{i}-" + "课程" * 100, "value": 1} for i in range(30)]
+    result = {"ok": True, "data": {"status": "found", "operation": "count", "matched_rows": 30,
+                                   "results": rows, "aggregation": {"results": rows}}}
+    payload = agent._model_tool_result("aggregate_table", result)
+    assert len(json.dumps(payload, ensure_ascii=False).encode()) <= agent.MAX_AGGREGATE_MODEL_BYTES
+    assert payload["data"]["results_truncated"] and payload["data"]["result_row_count"] == 30
+    assert len(result["data"]["results"]) == 30
 
 
 @pytest.fixture

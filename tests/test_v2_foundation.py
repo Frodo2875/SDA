@@ -46,7 +46,7 @@ def _insert_v1_file(
 
 def test_empty_database_migration_creates_history_and_v2_columns(tmp_path: Path) -> None:
     with _v1_connection(tmp_path / "empty.db") as connection:
-        assert run_migrations(connection) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        assert run_migrations(connection) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(files)").fetchall()
@@ -79,9 +79,11 @@ def test_empty_database_migration_creates_history_and_v2_columns(tmp_path: Path)
             (12, "create_document_ocr_pages"),
             (13, "create_evidence_locations"),
             (14, "create_knowledge_bases"),
+            (15, "create_sparse_vectors"),
+            (16, "create_dense_vectors"),
         ]
         assert history[0][2]
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 16
 
 
 def test_v1_database_is_migrated_in_place_with_stable_unique_ids(
@@ -139,7 +141,7 @@ def test_migration_is_idempotent_and_preserves_file_identity(tmp_path: Path) -> 
             file_name="学生基本信息.xlsx",
             file_path="data/学生基本信息.xlsx",
         )
-        assert run_migrations(connection) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        assert run_migrations(connection) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
         original = connection.execute(
             "SELECT file_name, file_id FROM files"
         ).fetchone()
@@ -151,7 +153,7 @@ def test_migration_is_idempotent_and_preserves_file_identity(tmp_path: Path) -> 
         assert tuple(current) == tuple(original)
         assert connection.execute(
             "SELECT COUNT(*) FROM schema_migrations"
-        ).fetchone()[0] == 14
+        ).fetchone()[0] == 16
 
 
 def test_failed_migration_rolls_back_all_changes(tmp_path: Path) -> None:
@@ -163,7 +165,7 @@ def test_failed_migration_rolls_back_all_changes(tmp_path: Path) -> None:
             active.execute("INSERT INTO must_be_rolled_back (id) VALUES (?)", (1,))
             raise RuntimeError("forced migration failure")
 
-        failing = Migration(15, "forced_failure", fail_after_schema_change)
+        failing = Migration(17, "forced_failure", fail_after_schema_change)
         with pytest.raises(RuntimeError, match="forced migration failure"):
             run_migrations(connection, (failing,))
 
@@ -172,9 +174,9 @@ def test_failed_migration_rolls_back_all_changes(tmp_path: Path) -> None:
             ("must_be_rolled_back",),
         ).fetchone() is None
         assert connection.execute(
-            "SELECT COUNT(*) FROM schema_migrations WHERE version = ?", (15,)
+            "SELECT COUNT(*) FROM schema_migrations WHERE version = ?", (17,)
         ).fetchone()[0] == 0
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 16
 
 
 def test_repository_keeps_file_id_when_metadata_is_renamed(tmp_path: Path) -> None:

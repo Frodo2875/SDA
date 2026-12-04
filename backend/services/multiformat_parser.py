@@ -78,6 +78,10 @@ def parse_local_document(path: Path, *, file_id: str, file_name: str) -> ParsedD
         return parse_txt(path, file_id=file_id, file_name=file_name)
     if suffix == ".json":
         return parse_json(path, file_id=file_id, file_name=file_name)
+    if suffix in {".jsonl", ".ndjson"}:
+        return parse_jsonl(path, file_id=file_id, file_name=file_name)
+    if suffix == ".xml":
+        return parse_xml(path, file_id=file_id, file_name=file_name)
     if suffix in {".ppt", ".pptx"}:
         return parse_presentation(path, file_id=file_id, file_name=file_name)
     raise MultiFormatParseError(f"不支持的本地文档格式：{suffix or 'unknown'}")
@@ -151,13 +155,88 @@ def parse_json(path: Path, *, file_id: str, file_name: str) -> ParsedDocument:
     )
 
 
+def _records_document(records, *, file_id, file_name, encoding, document_format):
+    blocks, metadata = [], {}
+    for location, value, extra in records:
+        block = make_document_block(file_id=file_id, sequence=len(blocks),
+                                    block_type="paragraph", content=f"{location}: {value}",
+                                    source_parser=f"sda-{document_format}-parser")
+        blocks.append(block)
+        metadata[block.block_id] = {"encoding": encoding, **extra}
+    if not blocks:
+        raise MultiFormatParseError("文档中没有可索引内容")
+    return ParsedDocument(file_id, file_name, "\n".join(b.content for b in blocks),
+                          blocks, metadata, {"document_format": document_format, "encoding": encoding})
+
+
+def parse_jsonl(path: Path, *, file_id: str, file_name: str) -> ParsedDocument:
+    text, encoding = decode_text_file(path)
+    records, counter, record_index = [], [0], 0
+    for line_number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            value = json.loads(line, parse_constant=_reject_json_constant)
+        except (ValueError, RecursionError) as exc:
+            raise MultiFormatParseError(f"JSONL 第 {line_number} 行无法解析") from exc
+        flattened = []
+        _flatten_json(value, f"$[{record_index}]", flattened, depth=0, counter=counter)
+        for location, item in flattened or [(f"$[{record_index}]", value)]:
+            records.append((location, json.dumps(item, ensure_ascii=False),
+                            {"json_path": location, "line_number": line_number}))
+        record_index += 1
+    return _records_document(records, file_id=file_id, file_name=file_name,
+                             encoding=encoding, document_format="jsonl")
+
+
+def parse_xml(path: Path, *, file_id: str, file_name: str) -> ParsedDocument:
+    text, encoding = decode_text_file(path)
+    # Reject declarations after decoding, including UTF-16 inputs. ElementTree
+    # never needs external DTDs/entities for student record exports.
+    if re.search(r"<!\s*(?:DOCTYPE|ENTITY)\b", text, re.IGNORECASE):
+        raise MultiFormatParseError("XML 不允许 DTD 或实体声明")
+    try:
+        root = ElementTree.fromstring(text)
+    except (ElementTree.ParseError, ValueError) as exc:
+        raise MultiFormatParseError("XML 文件无法正常解析") from exc
+    records, stack, count = [], [(root, f"/{root.tag}[1]", 0, "element")], 0
+    while stack:
+        element, location, depth, event = stack.pop()
+        if event == "tail":
+            tail_path = f"{location}/following-sibling::text()[1]"
+            records.append((tail_path, element.tail.strip(), {"xml_path": tail_path}))
+            continue
+        count += 1 + len(element.attrib)
+        if count > MAX_JSON_NODES or depth > MAX_JSON_DEPTH:
+            raise MultiFormatParseError("XML 节点或深度超过安全上限")
+        for key, value in element.attrib.items():
+            attribute_path = f"{location}/@{key}"
+            records.append((attribute_path, value, {"xml_path": attribute_path}))
+        if element.text and element.text.strip():
+            records.append((location, element.text.strip(), {"xml_path": location}))
+        children, positions = [], {}
+        for child in element:
+            positions[child.tag] = positions.get(child.tag, 0) + 1
+            child_path = f"{location}/{child.tag}[{positions[child.tag]}]"
+            children.append((child, child_path, depth + 1, "element"))
+        for child, child_path, child_depth, event in reversed(children):
+            if child.tail and child.tail.strip():
+                stack.append((child, child_path, child_depth, "tail"))
+            stack.append((child, child_path, child_depth, event))
+    return _records_document(records, file_id=file_id, file_name=file_name,
+                             encoding=encoding, document_format="xml")
+
+
 def parse_csv_table(path: Path) -> CSVTable:
     text, encoding = decode_text_file(path)
     sample = text[:8192]
-    try:
-        dialect = csv.Sniffer().sniff(sample, delimiters=",\t;|")
-    except csv.Error:
-        dialect = csv.excel
+    if path.suffix.lower() == ".tsv":
+        dialect = csv.excel_tab
+    else:
+        try:
+            dialect = csv.Sniffer().sniff(sample, delimiters=",\t;|")
+        except csv.Error:
+            dialect = csv.excel
     try:
         raw_rows = list(csv.reader(StringIO(text), dialect=dialect))
     except csv.Error as exc:
@@ -174,6 +253,8 @@ def parse_csv_table(path: Path) -> CSVTable:
         raise MultiFormatParseError("CSV 表头必须非空且唯一")
     rows = []
     for raw in raw_rows[1:]:
+        if len(raw) > len(headers):
+            raise MultiFormatParseError("表格数据列数超过表头，禁止静默截断")
         padded = list(raw[: len(headers)]) + [""] * max(0, len(headers) - len(raw))
         if any(value.strip() for value in padded):
             rows.append([_csv_scalar(value) for value in padded])
@@ -198,8 +279,11 @@ def validate_local_format(path: Path) -> None:
     if suffix == ".json":
         parse_json(path, file_id="validation", file_name=path.name)
         return
-    if suffix == ".csv":
+    if suffix in {".csv", ".tsv"}:
         parse_csv_table(path)
+        return
+    if suffix in {".jsonl", ".ndjson", ".xml"}:
+        parse_local_document(path, file_id="validation", file_name=path.name)
         return
     if suffix in {".ppt", ".pptx"}:
         parse_presentation(path, file_id="validation", file_name=path.name)
@@ -256,14 +340,20 @@ def decode_text_file(path: Path) -> tuple[str, str]:
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         encodings.insert(0, "utf-16")
     encodings.extend(["gb18030", "big5"])
+    exceeds_character_limit = False
     for encoding in encodings:
         try:
             text = raw.decode(encoding)
         except UnicodeDecodeError:
             continue
-        if len(text) > MAX_TEXT_CHARACTERS or _unsafe_text(text):
+        if len(text) > MAX_TEXT_CHARACTERS:
+            exceeds_character_limit = True
+            continue
+        if _unsafe_text(text):
             continue
         return text, encoding
+    if exceeds_character_limit:
+        raise MultiFormatParseError(f"文本字符数超过上限 {MAX_TEXT_CHARACTERS}")
     raise MultiFormatParseError("文本编码无法可靠识别；支持 UTF-8、UTF-16 BOM、GB18030/GBK 和 Big5")
 
 

@@ -534,6 +534,29 @@ def _create_knowledge_bases(connection: sqlite3.Connection) -> None:
     connection.execute("CREATE INDEX ix_knowledge_base_files_file ON knowledge_base_files(file_id)")
 
 
+def _create_sparse_vectors(connection: sqlite3.Connection) -> None:
+    connection.execute("""
+        CREATE TABLE document_hash_vectors (
+            chunk_id TEXT PRIMARY KEY REFERENCES document_chunks(chunk_id) ON DELETE CASCADE,
+            text_hash TEXT NOT NULL,
+            model TEXT NOT NULL,
+            vector_json TEXT NOT NULL
+        )
+    """)
+
+
+def _create_dense_vectors(connection: sqlite3.Connection) -> None:
+    connection.execute("""
+        CREATE TABLE document_dense_vectors (
+            chunk_id TEXT NOT NULL REFERENCES document_chunks(chunk_id) ON DELETE CASCADE,
+            model TEXT NOT NULL,
+            text_hash TEXT NOT NULL,
+            vector BLOB NOT NULL CHECK (length(vector) = 4096),
+            PRIMARY KEY (chunk_id, model)
+        ) WITHOUT ROWID
+    """)
+
+
 MIGRATIONS = (
     Migration(1, "add_files_v2_foundation", _add_files_v2_foundation),
     Migration(2, "normalize_file_lifecycle", _normalize_file_lifecycle),
@@ -549,6 +572,8 @@ MIGRATIONS = (
     Migration(12, "create_document_ocr_pages", _create_document_ocr_pages),
     Migration(13, "create_evidence_locations", _create_evidence_locations),
     Migration(14, "create_knowledge_bases", _create_knowledge_bases),
+    Migration(15, "create_sparse_vectors", _create_sparse_vectors),
+    Migration(16, "create_dense_vectors", _create_dense_vectors),
 )
 
 

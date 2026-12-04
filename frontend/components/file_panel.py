@@ -18,7 +18,9 @@ FILE_TYPES = {
     "image": "图片",
     "presentation": "PPT/PPTX",
     "txt": "TXT",
-    "json": "JSON",
+    "json": "JSON / JSONL",
+    "xml": "XML",
+    "markdown": "Markdown",
     "csv": "CSV",
 }
 FILE_TYPE_FILTERS = {
@@ -30,10 +32,12 @@ FILE_TYPE_FILTERS = {
     "PPT/PPTX": "presentation",
     "TXT": "txt",
     "JSON": "json",
+    "XML": "xml",
+    "Markdown": "markdown",
     "CSV": "csv",
 }
 SUPPORTED_UPLOAD_EXTENSIONS = [
-    "xlsx", "docx", "pdf", "ppt", "pptx", "txt", "json", "csv",
+    "xlsx", "docx", "pdf", "ppt", "pptx", "txt", "json", "jsonl", "ndjson", "xml", "tsv", "md", "markdown", "csv",
     "jpg", "jpeg", "png",
 ]
 LIFECYCLE_LABELS = {
@@ -98,7 +102,7 @@ def file_operation_capabilities(item: dict[str, Any]) -> dict[str, bool]:
         item.get("lifecycle_status") or ""
     ).casefold() != "deleted"
     document = item.get("file_type") in {
-        "word", "pdf", "image", "presentation", "txt", "json",
+        "word", "pdf", "image", "presentation", "txt", "json", "xml", "markdown",
     }
     return {
         "details": available,

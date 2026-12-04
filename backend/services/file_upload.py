@@ -35,6 +35,10 @@ SUPPORTED_UPLOADS = {
     ".markdown": "markdown",
     ".txt": "txt",
     ".json": "json",
+    ".jsonl": "json",
+    ".ndjson": "json",
+    ".xml": "xml",
+    ".tsv": "csv",
     ".csv": "csv",
 }
 
@@ -54,7 +58,7 @@ def _safe_file_name(file_name: str) -> tuple[str | None, dict[str, Any] | None]:
     if Path(clean_name).suffix.lower() not in SUPPORTED_UPLOADS:
         return None, failure(
             "UNSUPPORTED_FILE_TYPE",
-            "支持 .md、.markdown、.xlsx、.docx、.pdf、.ppt、.pptx、.txt、.json、.csv、.jpg、.jpeg 和 .png 文件",
+            "支持 .md、.markdown、.xlsx、.docx、.pdf、.ppt、.pptx、.txt、.json、.jsonl、.ndjson、.xml、.tsv、.csv、.jpg、.jpeg 和 .png 文件",
         )
     return clean_name, None
 
@@ -68,7 +72,7 @@ def _validate_document(path: Path, suffix: str) -> dict[str, Any] | None:
             Document(path)
         elif suffix == ".pdf":
             return validate_pdf_file(path)
-        elif suffix in {".ppt", ".pptx", ".txt", ".json", ".csv", ".md", ".markdown"}:
+        elif suffix in {".ppt", ".pptx", ".txt", ".json", ".csv", ".md", ".markdown", ".jsonl", ".ndjson", ".xml", ".tsv"}:
             return validate_multiformat_content(path)
         else:
             routed = route_document_input(path)
@@ -87,6 +91,7 @@ def _validate_document(path: Path, suffix: str) -> dict[str, Any] | None:
             ".markdown": "Markdown",
             ".txt": "TXT",
             ".json": "JSON",
+            ".jsonl": "JSONL", ".ndjson": "NDJSON", ".xml": "XML", ".tsv": "TSV",
             ".csv": "CSV",
         }[suffix]
         return failure(
@@ -214,7 +219,7 @@ def save_uploaded_file(
         if not parse_result["ok"]:
             return parse_result
 
-        if file_type in {"word", "pdf", "txt", "json", "presentation", "markdown"}:
+        if file_type in {"word", "pdf", "txt", "json", "xml", "presentation", "markdown"}:
             index_result = index_document(file_record["file_id"])
             if not index_result["ok"]:
                 return index_result

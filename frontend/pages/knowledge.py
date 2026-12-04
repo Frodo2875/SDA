@@ -90,7 +90,7 @@ def render() -> None:
                 st.session_state.selected_knowledge_base_id = record["knowledge_base_id"]
                 st.rerun()
             st.text(record["description"])
-            st.caption(f"文件：{record['file_count']} · 状态：{status_label(record['status'])}")
+            st.caption(f"文件：{record['file_count']} · 文本块：{record.get('chunk_count', 0)} · 状态：{status_label(record['status'])}")
             st.caption(f"创建：{record['created_at']} · 更新：{record['updated_at']}")
 
 
@@ -117,12 +117,30 @@ def render_detail(record: dict[str, Any], files: list[dict[str, Any]]) -> None:
     st.subheader(record["name"])
     st.text(record["description"])
     st.metric("文件数量", record["file_count"])
+    st.metric("可检索文本块", record.get("chunk_count", 0))
     st.caption(f"创建：{record['created_at']} · 更新：{record['updated_at']} · 状态：{status_label(record['status'])}")
     if st.button("新建聊天", key="knowledge-chat"):
         new_conversation(identifier, record["name"])
         st.session_state.active_page = "chat"
         st.rerun()
     st.caption("回答可能参考其他知识库的资料。")
+    with st.expander("检索本知识库"):
+        with st.form(f"knowledge-search-{identifier}"):
+            query = st.text_input("查找材料内容", max_chars=2000, key=f"knowledge-query-{identifier}")
+            submitted = st.form_submit_button("检索")
+        if submitted and query.strip():
+            try:
+                result = api_client.search_knowledge(identifier, query.strip())
+                evidence = result.get("evidence") or []
+                if result.get("verification"):
+                    st.info(result["result_summary"])
+                elif not evidence:
+                    st.info("本知识库中未找到足够依据。表格数据请使用聊天中的表格查询。")
+                for item in evidence:
+                    st.text(item.get("file_name") or "材料")
+                    st.text(item.get("text_excerpt") or item.get("value_summary") or "")
+            except RuntimeError as exc:
+                st.error(str(exc))
     with st.expander("加入已有文件"):
         try:
             members = {item["file_id"] for item in files}
@@ -144,7 +162,7 @@ def render_detail(record: dict[str, Any], files: list[dict[str, Any]]) -> None:
                            "大小": format_file_size(item.get("size")), "状态": status_label(file_status(item)),
                            "更新时间": item.get("updated_at") or item.get("created_time") or "—"}
                           for item in files], use_container_width=True, hide_index=True)
-    st.caption("上传支持原有格式及 Markdown（.md / .markdown）。")
+    st.caption("支持文档、图片、Markdown、XML、JSON / JSONL / NDJSON 和 CSV / TSV 表格。")
     render_file_panel(
         files=filtered_files(files), session_id=st.session_state.session_id,
         uploader_version=st.session_state.uploader_version,
@@ -152,6 +170,6 @@ def render_detail(record: dict[str, Any], files: list[dict[str, Any]]) -> None:
         on_upload=lambda uploaded: upload_files(identifier, uploaded),
         on_refresh=lambda: (controller.refresh_files(), st.rerun()),
         on_version_action=controller.add_version_action,
-        upload_extensions=[*SUPPORTED_UPLOAD_EXTENSIONS, "md", "markdown"],
+        upload_extensions=SUPPORTED_UPLOAD_EXTENSIONS,
         uploader_key=f"knowledge-uploader-{identifier}-{st.session_state.uploader_version}",
     )

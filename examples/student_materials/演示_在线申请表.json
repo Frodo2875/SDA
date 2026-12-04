@@ -1,0 +1,12 @@
+{
+  "material_type": "实习申请",
+  "semester": "2026秋季",
+  "student_id": "S001",
+  "applicant": "林星",
+  "organization": "虚构星河实验室",
+  "reason": "申请参加教学实习，研究课程助教系统。",
+  "attachments": [
+    "演示_个人简历.md"
+  ],
+  "status": "待审核"
+}

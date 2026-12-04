@@ -6,6 +6,9 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.repositories.ocr_repository import OCRRepository
+from backend.services.embedding_service import LocalHashEmbeddingProvider
+
+HASH_VECTOR_MODEL = "local-hash-v1-2048"
 
 
 ConnectionFactory = Callable[[], sqlite3.Connection]
@@ -78,6 +81,54 @@ class DocumentRepository:
         with self._connection_factory() as connection:
             self._delete(connection, file_id)
 
+    def backfill_hash_vectors(self, batch_size: int = 128) -> int:
+        """Refresh only missing/stale derived vectors, leaving source chunks intact."""
+        if not 1 <= batch_size <= 1000:
+            raise ValueError("batch_size must be between 1 and 1000")
+        last_id, updated = "", 0
+        provider = LocalHashEmbeddingProvider()
+        while True:
+            with self._connection_factory() as connection:
+                rows = connection.execute("""
+                    SELECT c.chunk_id, c.chunk_text, c.text_hash
+                    FROM document_chunks c LEFT JOIN document_hash_vectors v ON v.chunk_id = c.chunk_id
+                    WHERE c.chunk_id > ? AND
+                      (v.chunk_id IS NULL OR v.text_hash != c.text_hash OR v.model != ?)
+                    ORDER BY c.chunk_id LIMIT ?
+                """, (last_id, HASH_VECTOR_MODEL, batch_size)).fetchall()
+                if not rows:
+                    break
+                connection.executemany("INSERT OR REPLACE INTO document_hash_vectors VALUES (?, ?, ?, ?)", [
+                    (row["chunk_id"], row["text_hash"], HASH_VECTOR_MODEL,
+                     json.dumps(list(provider.embed_sparse(row["chunk_text"]).items()), separators=(",", ":")))
+                    for row in rows
+                ])
+                last_id = rows[-1]["chunk_id"]
+                updated += len(rows)
+        return updated
+
+    def iter_filtered(self, *, file_ids: list[str], page_no: int | None = None,
+                      metadata_filters: dict[str, Any] | None = None):
+        """Stream bounded batches with derived vectors; old indexes remain readable."""
+        if not file_ids:
+            return
+        clause, parameters = self._metadata_clause(metadata_filters or {}, alias="c")
+        sql = f"""
+            SELECT c.*, v.vector_json AS hash_vector_json
+            FROM document_chunks c LEFT JOIN document_hash_vectors v
+              ON v.chunk_id = c.chunk_id AND v.text_hash = c.text_hash AND v.model = ?
+            WHERE c.file_id IN (SELECT value FROM json_each(?))
+              {"AND c.page_no = ?" if page_no is not None else ""} {clause}
+        """
+        values = (HASH_VECTOR_MODEL, json.dumps(file_ids))
+        if page_no is not None:
+            values += (page_no,)
+        with self._connection_factory() as connection:
+            cursor = connection.execute(sql, (*values, *parameters))
+            while rows := cursor.fetchmany(128):
+                for row in rows:
+                    yield self._deserialize(row)
+
     @staticmethod
     def _insert(
         connection: sqlite3.Connection,
@@ -109,6 +160,12 @@ class DocumentRepository:
                 "INSERT INTO document_chunks_fts (chunk_id, chunk_text) VALUES (?, ?)",
                 (chunk["chunk_id"], chunk["chunk_text"]),
             )
+            vector = LocalHashEmbeddingProvider().embed_sparse(chunk["chunk_text"])
+            connection.execute(
+                "INSERT INTO document_hash_vectors VALUES (?, ?, ?, ?)",
+                (chunk["chunk_id"], chunk["text_hash"], HASH_VECTOR_MODEL,
+                 json.dumps(list(vector.items()), separators=(",", ":"))),
+            )
 
     def search(
         self,
@@ -119,7 +176,6 @@ class DocumentRepository:
     ) -> list[dict[str, Any]]:
         if not file_ids:
             return []
-        placeholders = ",".join("?" for _ in file_ids)
         quoted_query = f'"{query.replace(chr(34), chr(34) * 2)}"'
         sql = f"""
             SELECT c.*, bm25(document_chunks_fts) AS rank
@@ -127,14 +183,14 @@ class DocumentRepository:
             JOIN document_chunks AS c
               ON c.chunk_id = document_chunks_fts.chunk_id
             WHERE document_chunks_fts MATCH ?
-              AND c.file_id IN ({placeholders})
+              AND c.file_id IN (SELECT value FROM json_each(?))
             ORDER BY rank, c.chunk_index
             LIMIT ?
         """
         try:
             with self._connection_factory() as connection:
                 rows = connection.execute(
-                    sql, (quoted_query, *file_ids, limit)
+                    sql, (quoted_query, json.dumps(file_ids), limit)
                 ).fetchall()
         except sqlite3.OperationalError:
             return self._search_like(file_ids=file_ids, query=query, limit=limit)
@@ -159,7 +215,6 @@ class DocumentRepository:
             return self.search(file_ids=file_ids, query=query, limit=limit)
         if not file_ids:
             return []
-        placeholders = ",".join("?" for _ in file_ids)
         quoted_query = f'"{query.replace(chr(34), chr(34) * 2)}"'
         metadata_clause, metadata_parameters = self._metadata_clause(
             metadata_filters or {}, alias="c"
@@ -170,7 +225,7 @@ class DocumentRepository:
             JOIN document_chunks AS c
               ON c.chunk_id = document_chunks_fts.chunk_id
             WHERE document_chunks_fts MATCH ?
-              AND c.file_id IN ({placeholders})
+              AND c.file_id IN (SELECT value FROM json_each(?))
               AND c.page_no = ?
               {metadata_clause}
             ORDER BY rank, c.chunk_index
@@ -178,7 +233,7 @@ class DocumentRepository:
         """
         try:
             with self._connection_factory() as connection:
-                parameters: tuple[Any, ...] = (quoted_query, *file_ids)
+                parameters: tuple[Any, ...] = (quoted_query, json.dumps(file_ids))
                 if page_no is not None:
                     parameters = (*parameters, page_no)
                 parameters = (*parameters, *metadata_parameters, limit)
@@ -208,7 +263,6 @@ class DocumentRepository:
         page_no: int | None = None,
         metadata_filters: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
-        placeholders = ",".join("?" for _ in file_ids)
         escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         page_clause = " AND page_no = ?" if page_no is not None else ""
         metadata_clause, metadata_parameters = self._metadata_clause(
@@ -216,13 +270,13 @@ class DocumentRepository:
         )
         sql = f"""
             SELECT *, 0.0 AS rank FROM document_chunks
-            WHERE file_id IN ({placeholders})
+            WHERE file_id IN (SELECT value FROM json_each(?))
               AND chunk_text LIKE ? ESCAPE '\\'
               {page_clause}
               {metadata_clause}
             ORDER BY chunk_index LIMIT ?
         """
-        parameters: tuple[Any, ...] = (*file_ids, f"%{escaped}%")
+        parameters: tuple[Any, ...] = (json.dumps(file_ids), f"%{escaped}%")
         if page_no is not None:
             parameters = (*parameters, page_no)
         parameters = (*parameters, *metadata_parameters)
@@ -253,16 +307,14 @@ class DocumentRepository:
 
     @staticmethod
     def _delete(connection: sqlite3.Connection, file_id: str) -> None:
-        chunk_ids = [
-            row[0]
-            for row in connection.execute(
-                "SELECT chunk_id FROM document_chunks WHERE file_id = ?", (file_id,)
-            ).fetchall()
-        ]
-        for chunk_id in chunk_ids:
-            connection.execute(
-                "DELETE FROM document_chunks_fts WHERE chunk_id = ?", (chunk_id,)
-            )
+        connection.execute(
+            "DELETE FROM document_hash_vectors WHERE chunk_id IN "
+            "(SELECT chunk_id FROM document_chunks WHERE file_id = ?)", (file_id,),
+        )
+        connection.execute(
+            "DELETE FROM document_chunks_fts WHERE chunk_id IN "
+            "(SELECT chunk_id FROM document_chunks WHERE file_id = ?)", (file_id,),
+        )
         connection.execute("DELETE FROM document_chunks WHERE file_id = ?", (file_id,))
 
     @staticmethod
