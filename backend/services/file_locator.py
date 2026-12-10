@@ -1,5 +1,7 @@
 """Resolve registered files within the approved project data directories."""
 
+import hashlib
+import re
 from pathlib import Path, PurePosixPath
 
 from backend import database
@@ -8,6 +10,25 @@ from backend.tools import excel_utils
 
 class FileLocatorError(ValueError):
     """Raised when a file reference is missing or unsafe."""
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def word_edit_copy(file_id: str) -> Path:
+    if not re.fullmatch(r"[a-f0-9]{32}", file_id):
+        raise FileLocatorError("无效的编辑副本标识")
+    root = excel_utils.DATA_DIR.resolve()
+    folder = root / "edits"
+    path = folder / f"{file_id}.docx"
+    if folder.is_symlink() or path.is_symlink():
+        raise FileLocatorError("编辑副本路径无效")
+    return path
 
 
 def _validate_plain_value(value: str, label: str) -> str:

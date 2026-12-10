@@ -2,6 +2,8 @@
 
 import json
 import os
+import shutil
+import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -11,7 +13,7 @@ from backend.repositories.file_repository import (
     FileLifecycleStatus,
     canonical_lifecycle_status,
 )
-from backend.services.file_locator import FileLocatorError, resolve_by_file_id
+from backend.services.file_locator import FileLocatorError, file_sha256, resolve_by_file_id, word_edit_copy
 from backend.services.trace_service import record_trace
 from backend.tools.excel_utils import failure, success
 
@@ -284,6 +286,7 @@ def delete_uploaded_file(action: dict[str, Any]) -> dict[str, Any]:
     staging = target.parent / f".delete-{action['action_id']}-{target.name}"
     original_chunks = database.get_document_chunks(file_id)
     try:
+        digest = file_sha256(target)
         os.replace(target, staging)
     except OSError:
         _mark_cleanup_failed(record)
@@ -318,14 +321,27 @@ def delete_uploaded_file(action: dict[str, Any]) -> dict[str, Any]:
             {"file_id": file_id, "lifecycle_status": "cleanup_failed"},
         )
 
+    derived_cleanup = "complete"
+    try:
+        from backend.wiki.compiler import purge_deleted_source
+
+        purge_deleted_source(file_id, digest)
+        if record["file_type"] == "word":
+            word_edit_copy(file_id).unlink(missing_ok=True)
+            versions = database.DB_PATH.parent / "versions" / file_id
+            if versions.is_dir() and not versions.is_symlink():
+                shutil.rmtree(versions)
+    except (OSError, ValueError, sqlite3.Error):
+        derived_cleanup = "incomplete"
     return success(
         {
             "file_id": file_id,
             "file_name": record["file_name"],
             "lifecycle_status": "deleted",
             "exists": False,
+            "derived_cleanup": derived_cleanup,
         },
-        "上传文件已删除",
+        "上传文件已删除" if derived_cleanup == "complete" else "原件已删除，部分派生产物清理失败",
     )
 
 

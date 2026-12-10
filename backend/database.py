@@ -10,6 +10,7 @@ from backend.migrations import run_migrations
 from backend.repositories.file_repository import FileRepository
 from backend.repositories.file_repository import FileLifecycleStatus
 from backend.repositories.document_repository import DocumentRepository
+from backend.repositories.embedding_repository import EmbeddingRepository
 from backend.repositories.schema_repository import SchemaRepository
 from backend.repositories.task_repository import TaskRepository
 from backend.repositories.version_repository import VersionRepository
@@ -110,6 +111,7 @@ def _connect() -> sqlite3.Connection:
 FILE_REPOSITORY = FileRepository(_connect)
 SCHEMA_REPOSITORY = SchemaRepository(_connect)
 DOCUMENT_REPOSITORY = DocumentRepository(_connect)
+EMBEDDING_REPOSITORY = EmbeddingRepository(_connect)
 TASK_REPOSITORY = TaskRepository(_connect)
 VERSION_REPOSITORY = VersionRepository(_connect)
 BATCH_REPOSITORY = BatchRepository(_connect)
@@ -275,6 +277,7 @@ def activate_document_index(
     chunks: list[dict[str, Any]],
     *,
     ocr_pages: list[dict[str, Any]] | None = None,
+    source_sha256: str | None = None,
 ) -> str:
     """Atomically activate validated chunks and the matching QUERYABLE state."""
     return DOCUMENT_REPOSITORY.activate_for_file(
@@ -282,6 +285,7 @@ def activate_document_index(
         chunks=chunks,
         updated_at=utc_now(),
         ocr_pages=ocr_pages,
+        source_sha256=source_sha256,
     )
 
 

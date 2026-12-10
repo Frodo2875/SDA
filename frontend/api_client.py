@@ -131,11 +131,14 @@ def upload_files(uploaded_files: list[Any]) -> list[dict[str, Any]]:
     return outcomes
 
 
-def chat(session_id: str, message: str) -> dict[str, Any]:
+def chat(session_id: str, message: str, *, knowledge_base_id: str | None = None) -> dict[str, Any]:
+    payload = {"session_id": session_id, "message": message}
+    if knowledge_base_id is not None:
+        payload["knowledge_base_id"] = knowledge_base_id
     return request(
         "POST",
         "/api/chat",
-        json={"session_id": session_id, "message": message},
+        json=payload,
         timeout=CHAT_TIMEOUT,
     )
 
@@ -222,14 +225,25 @@ def attach_knowledge_file(identifier: str, file_id: str) -> dict[str, Any]:
     return knowledge_request("POST", f"/{identifier}/files", json={"file_id": file_id})
 
 
+def detach_knowledge_file(identifier: str, file_id: str) -> dict[str, Any]:
+    return knowledge_request("DELETE", f"/{identifier}/files/{file_id}")
+
+
+def configure_knowledge_wiki(identifier: str, enabled: bool) -> dict[str, Any]:
+    return knowledge_request("PUT", f"/{identifier}/wiki", json={"enabled": enabled})
+
+
 def upload_knowledge_file(identifier: str, uploaded_file: Any) -> dict[str, Any]:
     return knowledge_request("POST", f"/{identifier}/upload", files={
         "file": (uploaded_file.name, uploaded_file.getvalue(), uploaded_file.type or "application/octet-stream")
     })
 
 
-def create_research_task(session_id: str, query: str) -> dict[str, Any]:
-    return request("POST", "/api/research-task", json={"session_id": session_id, "query": query})
+def create_research_task(session_id: str, query: str, *, knowledge_base_id: str | None = None) -> dict[str, Any]:
+    payload = {"session_id": session_id, "query": query}
+    if knowledge_base_id is not None:
+        payload["knowledge_base_id"] = knowledge_base_id
+    return request("POST", "/api/research-task", json=payload)
 
 
 def get_research_task(task_id: str) -> dict[str, Any]:

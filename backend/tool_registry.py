@@ -39,6 +39,8 @@ from backend.tools.table_tools import aggregate_table, query_table
 from backend.tools.document_tools import retrieve_document
 from backend.tools.hybrid_tools import evaluate_scholarship_eligibility
 from backend.tools.web_tools import retrieve_web
+from backend.wiki.query import wiki_lint, wiki_query, wiki_read_index, wiki_read_page
+from backend.wiki.schemas import WikiLintArguments, WikiQueryArguments, WikiReadIndexArguments, WikiReadPageArguments
 
 
 ToolHandler = Callable[..., dict[str, Any]]
@@ -116,6 +118,10 @@ def _spec(
 
 TOOL_REGISTRY = ToolRegistry(
     [
+        _spec("wiki_read_index", "读取当前知识库的 Wiki 实体和主题目录。", WikiReadIndexArguments, wiki_read_index),
+        _spec("wiki_query", "检索当前知识库已编译的跨文件声明及原文引用。", WikiQueryArguments, wiki_query),
+        _spec("wiki_read_page", "按目录提供的页面 ID 读取当前库的 Wiki 声明。", WikiReadPageArguments, wiki_read_page),
+        _spec("wiki_lint", "后台检查 Wiki 冲突、孤立页面和失效引用。", WikiLintArguments, wiki_lint),
         _spec(
             "get_top_three_students",
             "由 Python 读取固定成绩材料、重新计算平均分并返回最高三名。",

@@ -8,6 +8,7 @@ from typing import Any
 
 from docx import Document
 
+from backend import database
 from backend.services.file_locator import FileLocatorError, resolve_by_file_name
 from backend.tools.excel_utils import failure, resolve_data_file, success
 
@@ -52,6 +53,13 @@ def write_word(file_name: str, content: str) -> dict[str, Any]:
     path, error = _word_path(file_name)
     if error is not None:
         return error
+    record = database.get_file_record(file_name)
+    if record and record["source_type"] == "upload" and record["parse_status"] != "not_required":
+        return failure("RAW_FILE_READ_ONLY", "上传原件只读，请通过版本化操作编辑副本")
+    return append_word_path(path, content)
+
+
+def append_word_path(path: Path, content: str) -> dict[str, Any]:
     if not isinstance(content, str) or not content.strip():
         return failure("INVALID_CONTENT", "追加内容不能为空")
 

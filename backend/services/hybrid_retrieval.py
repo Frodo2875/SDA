@@ -12,7 +12,11 @@ from typing import Any, Protocol
 
 from backend import database
 from backend.services import embedding_service
-from backend.services.embedding_service import EmbeddingProvider, LocalHashEmbeddingProvider
+from backend.services.embedding_service import (
+    EmbeddingProvider,
+    LocalHashEmbeddingProvider,
+    OpenAICompatibleEmbeddingProvider,
+)
 
 
 RRF_K = 60
@@ -75,7 +79,14 @@ def hybrid_retrieve(
         metadata_filters=filters,
     )
     try:
-        provider = embedding_provider or embedding_service.get_default_embedding_provider()
+        dense_provider = (
+            embedding_provider
+            if isinstance(embedding_provider, OpenAICompatibleEmbeddingProvider) else None
+        )
+        provider = (
+            LocalHashEmbeddingProvider() if dense_provider is not None
+            else embedding_provider or embedding_service.get_default_embedding_provider()
+        )
         vector_rows = _vector_retrieve(
             file_ids=file_ids,
             query=query,
@@ -104,19 +115,12 @@ def hybrid_retrieve(
         }
 
     semantic_rows = []
-    semantic_failure = False
-    model_dir = os.getenv("SDA_BGE_M3_MODEL_DIR", "").strip()
-    if model_dir and embedding_provider is None:
-        from backend.services import bge_m3
-
-        try:
-            semantic_rows = bge_m3.search(
-                model_dir, file_ids=file_ids, query=query, limit=candidate_limit,
-                page_no=page_no, metadata_filters=filters,
-            )
-        except Exception:
-            LOGGER.warning("BGE-M3 retrieval unavailable; continuing with the existing index", exc_info=True)
-            semantic_failure = True
+    semantic_warning = None
+    if embedding_provider is None or dense_provider is not None:
+        semantic_rows, semantic_warning = _semantic_retrieve(
+            file_ids=file_ids, query=query, limit=candidate_limit, page_no=page_no,
+            metadata_filters=filters, provider=dense_provider,
+        )
 
     hybrid_candidates = _hybrid_order(_fuse(keyword_rows, vector_rows, semantic_rows))[:candidate_limit]
     rerank_fallback = False
@@ -137,9 +141,9 @@ def hybrid_retrieve(
     return {
         "rows": rows,
         "retrieval_mode": "hybrid",
-        "fallback_used": rerank_fallback or semantic_failure,
-        "warning": "RERANK_FALLBACK" if rerank_fallback else "BGE_M3_UNAVAILABLE" if semantic_failure else None,
-        "fallback_reason": rerank_reason or ("BGE_M3_UNAVAILABLE" if semantic_failure else None),
+        "fallback_used": rerank_fallback or semantic_warning is not None,
+        "warning": "RERANK_FALLBACK" if rerank_fallback else semantic_warning,
+        "fallback_reason": rerank_reason or semantic_warning,
         "rerank_fallback": rerank_fallback,
         "rerank_fallback_reason": rerank_reason,
         "keyword_candidate_count": len(keyword_rows),
@@ -150,6 +154,41 @@ def hybrid_retrieve(
         "hybrid_retrieval_duration_ms": _elapsed_ms(retrieval_started),
         "rerank_duration_ms": rerank_duration_ms,
     }
+
+
+def _semantic_retrieve(
+    *, file_ids: list[str], query: str, limit: int, page_no: int | None,
+    metadata_filters: dict[str, Any], provider: OpenAICompatibleEmbeddingProvider | None,
+) -> tuple[list[dict[str, Any]], str | None]:
+    model_dir = os.getenv("SDA_BGE_M3_MODEL_DIR", "").strip()
+    configured_mode = os.getenv("SDA_EMBEDDING_PROVIDER", "").strip().lower() or "auto"
+    mode = "openai" if provider is not None else configured_mode
+    if mode == "auto":
+        mode = "bge_m3" if model_dir else "hash"
+    if mode == "hash":
+        return [], None
+    options = dict(
+        file_ids=file_ids, query=query, limit=limit, page_no=page_no,
+        metadata_filters=metadata_filters,
+    )
+    if mode == "openai":
+        try:
+            encoder = provider or OpenAICompatibleEmbeddingProvider.from_env()
+            return database.EMBEDDING_REPOSITORY.search(encoder, **options), None
+        except Exception:
+            LOGGER.warning("OpenAI-compatible embeddings unavailable; using local retrieval")
+            return [], "DENSE_EMBEDDING_UNAVAILABLE"
+    if mode == "bge_m3":
+        try:
+            if not model_dir:
+                raise ValueError("SDA_BGE_M3_MODEL_DIR is empty")
+            from backend.services import bge_m3
+
+            return bge_m3.search(model_dir, **options), None
+        except Exception:
+            LOGGER.warning("BGE-M3 retrieval unavailable; continuing with the existing index", exc_info=True)
+            return [], "BGE_M3_UNAVAILABLE"
+    return [], "INVALID_EMBEDDING_PROVIDER"
 
 
 def _vector_retrieve(

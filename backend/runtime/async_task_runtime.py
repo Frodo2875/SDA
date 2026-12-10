@@ -530,7 +530,15 @@ def _validated_payload(arguments: AsyncTaskCreateRequest) -> dict[str, Any]:
         message = payload.get("message")
         if not isinstance(message, str) or not message.strip() or len(message) > 10_000:
             raise ValueError("Workflow message 必须是有效的非空文本")
-        return {"message": message.strip(), "session_id": arguments.session_id}
+        validated = {"message": message.strip(), "session_id": arguments.session_id}
+        if arguments.task_type == "research" and payload.get("knowledge_base_id") is not None:
+            from backend.repositories.knowledge_repository import KnowledgeRepository
+            from backend.tool_models import RetrievalScope
+            identifier = RetrievalScope(knowledge_base_id=payload["knowledge_base_id"]).knowledge_base_id.lower()
+            if not KnowledgeRepository(database._connect).exists(identifier):
+                raise ValueError("知识库不存在")
+            validated["knowledge_base_id"] = identifier
+        return validated
     payload = dict(arguments.payload)
     payload.setdefault("session_id", arguments.session_id)
     if payload.get("session_id") != arguments.session_id:

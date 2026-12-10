@@ -2,13 +2,14 @@
 
 import re
 import time
+from pathlib import Path
 from typing import Any
 
 from openpyxl import load_workbook
 from openpyxl.utils.cell import coordinate_to_tuple
 
 from backend import database
-from backend.services.file_locator import FileLocatorError, resolve_by_file_id
+from backend.services.file_locator import FileLocatorError, file_sha256, resolve_by_file_id
 from backend.services.input_router import build_image_preview
 from backend.services.multiformat_parser import parse_csv_table
 from backend.services.trace_service import record_trace
@@ -54,7 +55,7 @@ def locate_evidence(
         elif record["file_type"] == "csv":
             location = _locate_csv(evidence, record, path)
         elif record["file_type"] in {"pdf", "word", "presentation", "txt", "json", "xml", "markdown"}:
-            location = _locate_document(evidence, record)
+            location = _locate_document(evidence, record, path)
         elif record["file_type"] == "image":
             location = _locate_image(evidence, record, path)
         else:
@@ -86,7 +87,7 @@ def locate_evidence(
 
 
 def _locate_document(
-    evidence: dict[str, Any], record: dict[str, Any]
+    evidence: dict[str, Any], record: dict[str, Any], path: Path
 ) -> dict[str, Any]:
     chunks = database.get_document_chunks(record["file_id"])
     if evidence.get("chunk_id"):
@@ -106,6 +107,12 @@ def _locate_document(
         ),
         None,
     )
+    if chunk is None and evidence.get("chunk_id") and record["lifecycle_status"] == "ready":
+        anchor = database.EVIDENCE_REPOSITORY.get_citation_anchor(evidence["evidence_id"], record["file_id"])
+        if anchor is not None:
+            raw_sha256, archived = anchor
+            if archived["chunk_id"] == evidence["chunk_id"] and file_sha256(path) == raw_sha256:
+                chunk = archived
     region = _matching_region(record["file_id"], evidence.get("region_id"))
     if chunk is None and region is None:
         raise ValueError("Evidence 对应的活动索引或视觉 region 已不可用")

@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend import database
 from backend.repositories.knowledge_repository import KnowledgeRepository
 from backend.services.file_view import get_file_view, list_file_views
+from backend.wiki.compiler import repository as wiki_repository
+from backend.wiki.query import wiki_lint, wiki_status
 
 router = APIRouter(prefix="/api/knowledge-bases", tags=["knowledge"])
 repository = KnowledgeRepository(database._connect)
@@ -31,6 +33,11 @@ class KnowledgeSearch(BaseModel):
     query: str = Field(min_length=1, max_length=2000)
     top_k: int = Field(default=5, ge=1, le=20)
     verify_evidence: bool = False
+
+
+class WikiConfiguration(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
 
 
 @router.post("/{knowledge_base_id}/search", response_model=None)
@@ -71,7 +78,34 @@ async def create_knowledge(request: KnowledgeCreate) -> dict[str, Any] | JSONRes
 @router.get("/{knowledge_base_id}", response_model=None)
 async def get_knowledge(knowledge_base_id: str) -> dict[str, Any] | JSONResponse:
     record = repository.get(knowledge_base_id)
-    return success(record, "知识库已读取") if record else failure("KNOWLEDGE_NOT_FOUND", "知识库不存在")
+    if record is None:
+        return failure("KNOWLEDGE_NOT_FOUND", "知识库不存在")
+    wiki = wiki_status(knowledge_base_id)
+    if wiki["enabled"]:
+        record["wiki"] = wiki
+    return success(record, "知识库已读取")
+
+
+@router.get("/{knowledge_base_id}/wiki", response_model=None)
+def get_wiki(knowledge_base_id: str):
+    if not repository.exists(knowledge_base_id):
+        return failure("KNOWLEDGE_NOT_FOUND", "知识库不存在")
+    return success(wiki_status(knowledge_base_id), "已读取 Wiki 状态")
+
+
+@router.put("/{knowledge_base_id}/wiki", response_model=None)
+def configure_wiki(knowledge_base_id: str, request: WikiConfiguration):
+    if not repository.exists(knowledge_base_id):
+        return failure("KNOWLEDGE_NOT_FOUND", "知识库不存在")
+    wiki_repository().configure(knowledge_base_id, enabled=request.enabled)
+    return success(wiki_status(knowledge_base_id), "Wiki 设置已保存")
+
+
+@router.get("/{knowledge_base_id}/wiki/lint", response_model=None)
+def lint_wiki(knowledge_base_id: str):
+    if not repository.exists(knowledge_base_id):
+        return failure("KNOWLEDGE_NOT_FOUND", "知识库不存在")
+    return wiki_lint(knowledge_base_id)
 
 
 @router.get("/{knowledge_base_id}/files", response_model=None)
@@ -97,6 +131,13 @@ async def attach_knowledge_file(knowledge_base_id: str, request: KnowledgeFile) 
     except (ValueError, sqlite3.IntegrityError):
         return failure("KNOWLEDGE_FILE_UNAVAILABLE", "知识库或文件已不可用", 409)
     return success(result["data"], "文件已加入知识库")
+
+
+@router.delete("/{knowledge_base_id}/files/{file_id}", response_model=None)
+def detach_knowledge_file(knowledge_base_id: str, file_id: str):
+    if not repository.detach(knowledge_base_id, file_id, database.utc_now()):
+        return failure("KNOWLEDGE_FILE_UNAVAILABLE", "该文件不在知识库中")
+    return success({"file_id": file_id}, "已从此知识库移出文件")
 
 
 @router.post("/{knowledge_base_id}/upload", response_model=None)

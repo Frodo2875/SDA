@@ -11,7 +11,7 @@ from backend.services import ocr_service
 from backend.services.file_lifecycle import get_file_lifecycle
 from backend.services.input_router import build_image_preview
 from backend.services.multiformat_parser import parse_csv_table
-from backend.services.file_locator import FileLocatorError, resolve_by_file_id
+from backend.services.file_locator import FileLocatorError, resolve_by_file_id, word_edit_copy
 from backend.tools.excel_utils import failure, success
 from backend.tools.file_tools import list_files
 
@@ -129,6 +129,11 @@ def _enrich(item: dict[str, Any]) -> dict[str, Any]:
     enriched["status"] = record.get("status") if record else "active"
     enriched["writable"] = bool(record.get("writable")) if record else False
     enriched["deletable"] = bool(record.get("deletable")) if record else False
+    if record and record["file_type"] == "word" and record["source_type"] == "upload":
+        try:
+            enriched["has_edited_copy"] = word_edit_copy(record["file_id"]).is_file()
+        except FileLocatorError:
+            enriched["has_edited_copy"] = False
     lifecycle = get_file_lifecycle(record["file_id"]) if record else None
     lifecycle_data = lifecycle.get("data") if lifecycle and lifecycle.get("ok") else {}
     enriched["canonical_status"] = lifecycle_data.get("status")

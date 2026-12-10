@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import re
+from collections.abc import Iterator
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,6 +13,12 @@ BlockType = Literal[
     "title", "paragraph", "table", "cell", "image", "header", "footer",
     "signature", "stamp", "unknown",
 ]
+Chunker = Literal["legacy", "boundary"]
+
+_SECTION_BREAK = re.compile(r"\n(?:[ \t]*\n+|(?=[ \t]*#{1,6}[ \t]))")
+_LINE_BREAK = re.compile(r"\n")
+_SENTENCE_END = re.compile(r"""[。！？!?；;]+[”’」』）)]*|\.(?=\s|$)""")
+_WORD_BREAK = re.compile(r"[ \t]+")
 
 
 class DocumentBlock(BaseModel):
@@ -94,18 +102,23 @@ def block_to_chunks(
     metadata: dict[str, Any] | None = None,
     chunk_size: int = 900,
     overlap: int = 100,
+    chunker: Chunker = "legacy",
 ) -> list[dict[str, Any]]:
     """Generate legacy document_chunks rows while retaining Block provenance."""
     if chunk_size < 1 or overlap < 0 or overlap >= chunk_size:
         raise ValueError("chunk_size 和 overlap 参数无效")
     step = chunk_size - overlap
-    parts = (
-        [block.content[start : start + chunk_size] for start in range(0, len(block.content), step)]
-        if block.content
-        else [""]
+    boundary = chunker == "boundary" and block.block_type in {"paragraph", "title"}
+    spans = (
+        list(_boundary_spans(block.content, chunk_size, overlap)) if boundary
+        else [
+            (start, min(start + chunk_size, len(block.content)))
+            for start in (range(0, len(block.content), step) if block.content else (0,))
+        ]
     )
     chunks = []
-    for offset, text in enumerate(parts):
+    for offset, (start, end) in enumerate(spans):
+        text = block.content[start:end]
         text_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
         chunk_id = hashlib.sha256(
             f"{block.block_id}:{offset}:{text_hash}".encode("utf-8")
@@ -122,10 +135,13 @@ def block_to_chunks(
             "block_type": block.block_type,
             "block": block_payload,
         }
-        if len(parts) > 1:
+        # The legacy stride can leave a redundant tail even if one chunk fits.
+        if boundary and len(block.content) > step:
+            block_metadata["chunker"] = "boundary"
+        if len(spans) > 1:
             block_metadata["block_content_scope"] = "chunk" if offset else "full"
-            block_metadata["block_content_start"] = offset * step
-            block_metadata["block_content_end"] = offset * step + len(text)
+            block_metadata["block_content_start"] = start
+            block_metadata["block_content_end"] = end
             if offset and block_metadata.get("content") == block.content:
                 block_metadata["content"] = text
         if block.parent_id is not None:
@@ -156,11 +172,29 @@ def block_to_chunks(
     return chunks
 
 
+def _boundary_spans(text: str, size: int, overlap: int) -> Iterator[tuple[int, int]]:
+    start = 0
+    while start + size < len(text):
+        ceiling = start + size
+        floor = start + max(1, size // 2)
+        for pattern in (_SECTION_BREAK, _LINE_BREAK, _SENTENCE_END, _WORD_BREAK):
+            end = max((match.end() for match in pattern.finditer(text, floor, ceiling)), default=0)
+            if end:
+                yield start, end
+                start = end
+                break
+        else:
+            yield start, ceiling
+            start = ceiling - overlap
+    yield start, len(text)
+
+
 def blocks_to_chunks(
     blocks: list[DocumentBlock],
     *,
     source_type: str,
     metadata_by_block: dict[str, dict[str, Any]] | None = None,
+    chunker: Chunker = "legacy",
 ) -> list[dict[str, Any]]:
     """Convert ordered blocks to contiguous legacy chunk indexes."""
     chunks: list[dict[str, Any]] = []
@@ -171,6 +205,7 @@ def blocks_to_chunks(
                 start_index=len(chunks),
                 source_type=source_type,
                 metadata=(metadata_by_block or {}).get(block.block_id),
+                chunker=chunker,
             )
         )
     return chunks

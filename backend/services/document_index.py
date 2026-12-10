@@ -1,6 +1,7 @@
 """Local PDF/Word parsing, deterministic chunking, and FTS-backed retrieval."""
 
 import hashlib
+import os
 import re
 import time
 from pathlib import Path
@@ -11,6 +12,7 @@ from pydantic import ValidationError
 
 from backend import database
 from backend.document_blocks import (
+    Chunker,
     DocumentBlock,
     blocks_from_chunks,
     blocks_to_chunks,
@@ -35,7 +37,7 @@ from backend.services.file_lifecycle import (
 )
 from backend.services.input_router import route_document_input, route_pdf_pages
 from backend.services.multiformat_parser import MultiFormatParseError, parse_local_document
-from backend.services.file_locator import FileLocatorError, resolve_by_file_id
+from backend.services.file_locator import FileLocatorError, file_sha256, resolve_by_file_id
 from backend.services.hybrid_retrieval import hybrid_retrieve
 from backend.services.trace_service import record_trace
 from backend.tool_models import FileIdArguments, RetrieveDocumentArguments
@@ -69,8 +71,10 @@ def parse_pdf(
     if operation_error is not None:
         return operation_error
     parse_started = time.perf_counter()
+    chunker = _configured_chunker()
     try:
         path = resolve_by_file_id(clean_file_id)
+        source_snapshot = _capture_split_source(record, path, chunker)
         pages = _load_pdf_pages(path)
     except PdfDependencyError:
         _record_document_stage(record, "parse", parse_started, "failed", error_code="PDF_DEPENDENCY_MISSING")
@@ -124,7 +128,7 @@ def parse_pdf(
         )
         for index, (page_no, text) in enumerate(normalized_pages)
     ]
-    chunks = blocks_to_chunks(blocks, source_type="pdf")
+    chunks = blocks_to_chunks(blocks, source_type="pdf", chunker=chunker)
     _record_document_stage(
         record, "layout", layout_started, "success",
         metrics={"block_count": len(blocks)},
@@ -133,6 +137,7 @@ def parse_pdf(
         record,
         chunks,
         page_count=len(pages),
+        source_snapshot=source_snapshot,
         extra_data={
             "ocr_used": False,
             "ocr_status": "not_required",
@@ -282,8 +287,10 @@ def _index_document(file_id: str, *, reprocess: bool) -> dict[str, Any]:
         return operation_error
     parse_started = time.perf_counter()
     parsed_document = None
+    chunker = _configured_chunker() if record["file_type"] in {"word", "txt", "markdown", "presentation"} else "legacy"
     try:
         path = resolve_by_file_id(clean_file_id)
+        source_snapshot = _capture_split_source(record, path, chunker)
         if record["file_type"] == "word":
             chunks = _word_chunks(clean_file_id, path)
         else:
@@ -294,6 +301,7 @@ def _index_document(file_id: str, *, reprocess: bool) -> dict[str, Any]:
                 parsed_document.blocks,
                 source_type=record["file_type"],
                 metadata_by_block=parsed_document.metadata_by_block,
+                chunker=chunker,
             )
             if record["file_type"] == "markdown":
                 chunks = [chunk for chunk in chunks if chunk["chunk_text"].strip()]
@@ -344,6 +352,7 @@ def _index_document(file_id: str, *, reprocess: bool) -> dict[str, Any]:
     return _persist_index(
         record,
         chunks,
+        source_snapshot=source_snapshot,
         extra_data={
             "block_count": len(blocks),
             "blocks": [block.model_dump() for block in blocks],
@@ -1474,7 +1483,22 @@ def _word_chunks(file_id: str, path: Path) -> list[dict[str, Any]]:
         blocks,
         source_type="word",
         metadata_by_block=metadata_by_block,
+        chunker=_configured_chunker(),
     )
+
+
+def _configured_chunker() -> Chunker:
+    return "boundary" if os.getenv("SDA_CHUNKER", "").strip().lower() == "boundary" else "legacy"
+
+
+def _capture_split_source(
+    record: dict[str, Any], path: Path, chunker: Chunker,
+) -> tuple[Path, str] | None:
+    if record["queryable"] and (
+        chunker == "boundary" or database.DOCUMENT_REPOSITORY.has_boundary_chunks(record["file_id"])
+    ):
+        return path, file_sha256(path)
+    return None
 
 
 def _is_simple_word_table(table: Any, rows: list[list[str]]) -> bool:
@@ -1514,6 +1538,7 @@ def _persist_index(
     page_count: int | None = None,
     extra_data: dict[str, Any] | None = None,
     ocr_pages: list[dict[str, Any]] | None = None,
+    source_snapshot: tuple[Path, str] | None = None,
 ) -> dict[str, Any]:
     index_started = time.perf_counter()
     validation_error = _validate_candidate_chunks(record["file_id"], chunks)
@@ -1530,8 +1555,13 @@ def _persist_index(
             failure_stage="index",
         )
     try:
+        source_sha256 = None
+        if source_snapshot is not None:
+            path, source_sha256 = source_snapshot
+            if file_sha256(path) != source_sha256:
+                raise ValueError("Source changed while rebuilding the index")
         from_status = database.activate_document_index(
-            record["file_id"], chunks, ocr_pages=ocr_pages
+            record["file_id"], chunks, ocr_pages=ocr_pages, source_sha256=source_sha256,
         )
         record_file_lifecycle_transition(
             file_id=record["file_id"],

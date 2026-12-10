@@ -557,6 +557,57 @@ def _create_dense_vectors(connection: sqlite3.Connection) -> None:
     """)
 
 
+def _create_embedding_vectors(connection: sqlite3.Connection) -> None:
+    connection.execute("""
+        CREATE TABLE document_embedding_vectors (
+            chunk_id TEXT NOT NULL REFERENCES document_chunks(chunk_id) ON DELETE CASCADE,
+            model_key TEXT NOT NULL,
+            dimensions INTEGER NOT NULL CHECK (dimensions BETWEEN 1 AND 16384),
+            text_hash TEXT NOT NULL,
+            vector BLOB NOT NULL CHECK (length(vector) = dimensions * 4),
+            PRIMARY KEY (chunk_id, model_key)
+        ) WITHOUT ROWID
+    """)
+
+
+def _create_citation_anchors(connection: sqlite3.Connection) -> None:
+    connection.execute("""
+        CREATE TABLE document_citation_anchors (
+            evidence_id TEXT PRIMARY KEY REFERENCES evidence_locations(evidence_id) ON DELETE CASCADE,
+            file_id TEXT NOT NULL REFERENCES files(file_id) ON DELETE CASCADE,
+            raw_sha256 TEXT NOT NULL CHECK (length(raw_sha256) = 64),
+            chunk_json TEXT NOT NULL
+        )
+    """)
+    connection.execute("CREATE INDEX ix_citation_anchors_file ON document_citation_anchors(file_id)")
+
+
+def _create_wiki_tables(connection: sqlite3.Connection) -> None:
+    connection.execute("""
+        CREATE TABLE wiki_ingest_jobs (
+            knowledge_base_id TEXT PRIMARY KEY REFERENCES knowledge_bases(knowledge_base_id) ON DELETE CASCADE,
+            enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+            requested INTEGER NOT NULL DEFAULT 1,
+            published INTEGER NOT NULL DEFAULT 0,
+            revision_id TEXT,
+            lease_id TEXT,
+            lease_until REAL NOT NULL DEFAULT 0,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            retry_at REAL NOT NULL DEFAULT 0,
+            error_code TEXT
+        )
+    """)
+    connection.execute("""
+        CREATE TABLE wiki_extraction_cache (
+            raw_sha256 TEXT NOT NULL,
+            parsed_sha256 TEXT NOT NULL,
+            compiler_key TEXT NOT NULL,
+            extraction_json TEXT NOT NULL,
+            PRIMARY KEY (raw_sha256, parsed_sha256, compiler_key)
+        ) WITHOUT ROWID
+    """)
+
+
 MIGRATIONS = (
     Migration(1, "add_files_v2_foundation", _add_files_v2_foundation),
     Migration(2, "normalize_file_lifecycle", _normalize_file_lifecycle),
@@ -574,6 +625,9 @@ MIGRATIONS = (
     Migration(14, "create_knowledge_bases", _create_knowledge_bases),
     Migration(15, "create_sparse_vectors", _create_sparse_vectors),
     Migration(16, "create_dense_vectors", _create_dense_vectors),
+    Migration(17, "create_embedding_vectors", _create_embedding_vectors),
+    Migration(18, "create_citation_anchors", _create_citation_anchors),
+    Migration(19, "create_wiki_tables", _create_wiki_tables),
 )
 
 

@@ -14,8 +14,9 @@ from docx import Document
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from backend import database
-from backend.services.file_locator import FileLocatorError, resolve_by_file_id
+from backend.services.file_locator import FileLocatorError, resolve_by_file_id, word_edit_copy
 from backend.tools.excel_utils import failure, success
+from backend.tools.word_tools import append_word_path
 
 
 class WordDiffOperation(BaseModel):
@@ -59,8 +60,9 @@ def preview_word_diff(
         return failure("INVALID_DIFF_OPERATION", f"Diff 操作参数无效：{exc}")
 
     try:
-        before_bytes = path.read_bytes() if path.exists() else _empty_document(path)
-        before_text = _word_text(path) if path.exists() else ""
+        source = _edit_source(record, path)
+        before_bytes = source.read_bytes() if source.exists() else _empty_document(path)
+        before_text = _word_text(source) if source.exists() else ""
     except Exception:
         return failure("WORD_READ_ERROR", "读取 Word 生成 Diff 失败")
     target_version = None
@@ -89,13 +91,13 @@ def preview_word_diff(
         impact_scope = "恢复整个文档内容"
 
     normalized_operation = validated.model_dump()
-    normalized_operation["expected_hash"] = _hash_bytes(before_bytes) if path.exists() else "ABSENT"
+    normalized_operation["expected_hash"] = _hash_bytes(before_bytes) if source.exists() else "ABSENT"
     normalized_operation["target_version_id"] = (
         target_version["version_id"] if target_version else None
     )
     diff = {
         "target_file": record["file_name"],
-        "target_object": target_object,
+        "target_object": f"{target_object}（编辑副本）" if _is_raw_upload(record) else target_object,
         "location": location,
         "operation_type": validated.operation_type,
         "before": before_text,
@@ -135,9 +137,10 @@ def execute_versioned_word_action(
         return error
 
     existed = path.exists()
-    original_bytes = path.read_bytes() if existed else _empty_document(path)
+    original = _edit_source(record, path)
+    original_bytes = original.read_bytes() if original.exists() else _empty_document(path)
     expected_hash = operation.get("expected_hash")
-    if expected_hash and expected_hash != (_hash_bytes(original_bytes) if existed else "ABSENT"):
+    if expected_hash and expected_hash != (_hash_bytes(original_bytes) if original.exists() else "ABSENT"):
         return failure(
             "FILE_CHANGED_SINCE_PREVIEW",
             "文件在 Diff 预览后已发生变化，请重新生成预览并确认",
@@ -149,6 +152,8 @@ def execute_versioned_word_action(
     after_path = _version_storage_path(file_id, after_id, path.suffix)
     try:
         _write_snapshot(before_path, original_bytes)
+        if _is_raw_upload(record) and not existed and operation["operation_type"] == "append":
+            _atomic_replace_bytes(path, original_bytes)
         action_result = _apply_operation(
             path=path,
             record=record,
@@ -190,6 +195,7 @@ def execute_versioned_word_action(
         return success(
             {
                 **(action_result.get("data") or {}),
+                **({"editing_copy": True, "file_name": record["file_name"]} if _is_raw_upload(record) else {}),
                 "file_id": file_id,
                 "before_version": transition["before_version"],
                 "new_version": transition["new_version"],
@@ -245,6 +251,11 @@ def _apply_operation(
             return success({"file_name": record["file_name"]}, "Markdown 报告已写入")
         if not path.exists():
             _atomic_replace_bytes(path, _empty_document(path))
+        if _is_raw_upload(record):
+            appended = append_word_path(path, str(operation["content"]))
+            if appended.get("ok"):
+                appended["data"]["path"] = f"data/edits/{path.name}"
+            return appended
         return write_handler(record["file_name"], str(operation["content"]))
     target_id = operation.get("target_version_id") or operation.get("version_id")
     target = database.get_file_version(str(target_id)) if target_id else None
@@ -302,7 +313,22 @@ def _writable_word(
             return None, None, failure("INVALID_TARGET_FILE", "报告目标路径无效")
     if path.suffix.lower() != ".docx" and not (_is_report(record) and path.suffix == ".md"):
         return None, None, failure("INVALID_TARGET_FILE", "目标文件必须是 Word 文档")
+    if _is_raw_upload(record):
+        try:
+            path = word_edit_copy(clean_id)
+        except FileLocatorError as exc:
+            return None, None, failure("INVALID_TARGET_FILE", str(exc))
     return record, path, None
+
+
+def _is_raw_upload(record: dict[str, Any]) -> bool:
+    return record["source_type"] == "upload" and record["file_type"] == "word" and not _is_report(record)
+
+
+def _edit_source(record: dict[str, Any], path: Path) -> Path:
+    if not path.exists() and _is_raw_upload(record):
+        return resolve_by_file_id(record["file_id"])
+    return path
 
 
 def _word_text(path: Path) -> str:
@@ -425,7 +451,8 @@ def _cleanup_paths(*paths: Path) -> None:
 def _is_report(record: dict[str, Any]) -> bool:
     name = str(record.get("file_name") or "")
     return bool(re.fullmatch(r"report-[0-9a-f]{32}\.(?:md|docx)", name)
-                and record.get("file_path") == f"data/uploads/{name}")
+                and record.get("file_path") == f"data/uploads/{name}"
+                and record.get("parse_status") == "not_required")
 
 
 def _empty_document(path: Path) -> bytes:

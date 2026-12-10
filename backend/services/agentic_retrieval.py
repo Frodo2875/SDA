@@ -90,6 +90,31 @@ COMPLEX_SIGNALS = (
 CLAUSE_SPLIT = re.compile(r"(?:，?并根据|，?然后|；|;|，同时|，以及|，并且)")
 LOW_CONFIDENCE_THRESHOLD = 0.70
 
+_WIKI_SYNTHESIS = ("时间线", "画像", "跨文档", "跨文件", "综合", "分别", "汇总", "结合", "冲突",
+                   "对照", "对比", "总结", "timeline", "synthesi", "across", "compare")
+_WIKI_RAW_ONLY = ("原文", "精确", "逐字", "合计", "计数", "平均", "均值", "求和", "排名", "学分",
+                  "几次", "多少", "几人", "xlsx", "csv", "excel", "calculate", "count", "average")
+
+
+def use_wiki_for_question(question: str, knowledge_base_id: str | None) -> bool:
+    if not knowledge_base_id:
+        return False
+    text = question.casefold()
+    if any(term in text for term in _WIKI_RAW_ONLY):
+        return False
+    return any(term in text for term in _WIKI_SYNTHESIS)
+
+
+def wiki_covers_synthesis(result: dict, question: str) -> bool:
+    from backend.wiki.query import entity_ids
+
+    data = result.get("data") or {}
+    claims = data.get("claims") or []
+    covered = {row["entity_id"] for row in claims}
+    return (data.get("skipped_source_count", 0) == 0
+            and len({row["source"]["file_id"] for row in claims}) >= 2
+            and entity_ids(question) <= covered)
+
 
 def is_complex_retrieval_task(task: str) -> bool:
     """Conservatively identify tasks that need multiple evidence obligations."""

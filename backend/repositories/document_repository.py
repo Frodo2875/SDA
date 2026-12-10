@@ -5,7 +5,9 @@ import sqlite3
 from collections.abc import Callable
 from typing import Any
 
+from backend.repositories.evidence_repository import EvidenceRepository
 from backend.repositories.ocr_repository import OCRRepository
+from backend.repositories.wiki_repository import mark_file_dirty
 from backend.services.embedding_service import LocalHashEmbeddingProvider
 
 HASH_VECTOR_MODEL = "local-hash-v1-2048"
@@ -24,6 +26,7 @@ class DocumentRepository:
         with self._connection_factory() as connection:
             self._delete(connection, file_id)
             self._insert(connection, file_id, chunks)
+            mark_file_dirty(connection, file_id)
 
     def activate_for_file(
         self,
@@ -32,6 +35,7 @@ class DocumentRepository:
         chunks: list[dict[str, Any]],
         updated_at: str,
         ocr_pages: list[dict[str, Any]] | None = None,
+        source_sha256: str | None = None,
     ) -> str:
         """Atomically replace active chunks/FTS and mark the file queryable.
 
@@ -40,6 +44,7 @@ class DocumentRepository:
         back, so the previous active rows remain intact.
         """
         with self._connection_factory() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT status FROM files WHERE file_id = ?", (file_id,)
             ).fetchone()
@@ -51,6 +56,8 @@ class DocumentRepository:
                     f"文件不处于可激活索引状态：{current_status}"
                 )
 
+            if source_sha256 is not None:
+                EvidenceRepository.archive_unchanged_chunks(connection, file_id, source_sha256, chunks)
             self._delete(connection, file_id)
             self._insert(connection, file_id, chunks)
             if ocr_pages is not None:
@@ -67,6 +74,7 @@ class DocumentRepository:
             )
             if updated.rowcount != 1:
                 raise RuntimeError("索引激活时文件状态发生冲突")
+            mark_file_dirty(connection, file_id)
         return current_status
 
     def get_for_file(self, file_id: str) -> list[dict[str, Any]]:
@@ -80,6 +88,15 @@ class DocumentRepository:
     def delete_for_file(self, file_id: str) -> None:
         with self._connection_factory() as connection:
             self._delete(connection, file_id)
+            connection.execute("DELETE FROM document_citation_anchors WHERE file_id = ?", (file_id,))
+            mark_file_dirty(connection, file_id)
+
+    def has_boundary_chunks(self, file_id: str) -> bool:
+        with self._connection_factory() as connection:
+            return connection.execute("""
+                SELECT 1 FROM document_chunks
+                WHERE file_id = ? AND json_extract(metadata_json, '$.chunker') = 'boundary' LIMIT 1
+            """, (file_id,)).fetchone() is not None
 
     def backfill_hash_vectors(self, batch_size: int = 128) -> int:
         """Refresh only missing/stale derived vectors, leaving source chunks intact."""

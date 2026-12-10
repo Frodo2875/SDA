@@ -348,6 +348,8 @@ def _render_file(
         elif item.get("source_type") == "system":
             st.caption("系统固定文件受保护，不提供删除入口。")
         if item.get("file_type") == "word" and item.get("writable") and item.get("file_id"):
+            if item.get("has_edited_copy"):
+                st.link_button("下载 Word 编辑副本", f"{api_client.BASE_URL}/api/files/{item['file_id']}/edited-copy")
             _render_versions(item, session_id, on_version_action)
 
 

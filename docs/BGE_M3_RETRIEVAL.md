@@ -36,6 +36,31 @@ python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 python scripts/evaluate_bge_m3.py --model-dir "$SDA_BGE_M3_MODEL_DIR"
 ```
 
+## 通用稠密向量与分块开关
+
+在启动后端和回填脚本的进程中设置 `SDA_EMBEDDING_PROVIDER`。默认 `auto` 延续原行为，有
+`SDA_BGE_M3_MODEL_DIR` 时使用 BGE-M3；`hash` 强制使用全文加本地哈希，`bge_m3` 显式选用已有
+本地 BGE-M3，`openai` 使用 OpenAI 兼容的 Embeddings API。
+
+```bash
+export SDA_EMBEDDING_PROVIDER=openai
+export SDA_EMBEDDING_BASE_URL=http://127.0.0.1:8080/v1
+export SDA_EMBEDDING_MODEL=填写服务端部署的模型名
+export SDA_EMBEDDING_DIMENSIONS=填写服务端实际返回的向量维度
+python scripts/prepare_dense_index.py --file-id "$SDA_FILE_ID"
+```
+
+需要认证时通过进程环境提供 `SDA_EMBEDDING_API_KEY`。同名模型更新后可用
+`SDA_EMBEDDING_MODEL_REVISION` 区分新旧向量。回填命令可以重复运行，省略 `--file-id`
+会处理全部已索引文档。回填向端点发送文档片段，线上检索只发送查询文本。端点不通、响应无效或缺少
+匹配的索引时，仍可使用全文和本地哈希召回。通用向量与原有 BGE-M3 向量分别存储。
+
+`SDA_CHUNKER=boundary` 为普通文本 PDF、Word、Markdown、TXT 和演示文稿的长文本块启用
+段落、行和句末优先切分。OCR 区域、表格、单元格和半结构化字段继续使用现有切分。默认
+`legacy`。已索引文件可通过 `POST /api/files/{file_id}/reindex` 逐个切换。对因切分而更换的
+已引用片段，原件 SHA256 仍一致时可通过既有 `evidence_id` 打开原位置。切回 `legacy` 后逐个
+重索引即可恢复旧分块，重索引后可再次执行所用向量回填命令。
+
 该命令使用 UCI 原始字段字典和同一批 24 个中英问题比较两种检索方式。报告包括每题首位和前五位命中、原文行以及耗时，测试数据写入临时数据库。
 
 ## 实测结果

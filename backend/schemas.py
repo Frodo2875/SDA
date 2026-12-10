@@ -38,6 +38,7 @@ class ChatRequest(BaseModel):
 
     session_id: str = Field(min_length=1, description="客户端会话标识")
     message: str = Field(min_length=1, description="用户自然语言消息")
+    knowledge_base_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 class DeleteFileRequest(BaseModel):
@@ -68,6 +69,7 @@ class ResearchTaskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     session_id: str = Field(min_length=1, max_length=128)
     query: str = Field(min_length=1, max_length=10_000)
+    knowledge_base_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 class WordDiffOperationRequest(BaseModel):

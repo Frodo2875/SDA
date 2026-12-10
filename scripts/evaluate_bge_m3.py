@@ -9,6 +9,7 @@ import tempfile
 from io import BytesIO
 from pathlib import Path
 from time import perf_counter
+from unittest.mock import patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +45,7 @@ def evaluate(model_dir: Path, archive: Path) -> dict:
         corpus = inner.read("student.txt")
     corpus.decode("utf-8")
 
-    with tempfile.TemporaryDirectory(prefix="sda-bge-eval-") as folder:
+    with tempfile.TemporaryDirectory(prefix="sda-bge-eval-") as folder, patch.dict(os.environ):
         database.DB_PATH = Path(folder) / "app.db"
         excel_utils.DATA_DIR = Path(folder)
         database.initialize_database()
@@ -59,8 +60,9 @@ def evaluate(model_dir: Path, archive: Path) -> dict:
         assert count > 0
         for mode in ("hash", "bge_m3_hybrid"):
             if mode == "hash":
-                os.environ.pop("SDA_BGE_M3_MODEL_DIR", None)
+                os.environ["SDA_EMBEDDING_PROVIDER"] = "hash"
             else:
+                os.environ["SDA_EMBEDDING_PROVIDER"] = "bge_m3"
                 os.environ["SDA_BGE_M3_MODEL_DIR"] = str(model_dir)
             cases = []
             for index, (expected_line, query) in enumerate(CASES):

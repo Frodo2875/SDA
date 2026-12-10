@@ -39,6 +39,44 @@ def _paragraphs(path: Path) -> list[str]:
     return [item.text for item in Document(path).paragraphs if item.text]
 
 
+def test_uploaded_word_append_and_undo_are_isolated_to_the_edit_copy(tmp_path, monkeypatch):
+    from io import BytesIO
+    from backend.services.file_locator import word_edit_copy
+    from backend.services.file_upload import save_uploaded_file
+    from backend.services.confirmation import create_pending_delete_action
+
+    monkeypatch.setattr(excel_utils, "DATA_DIR", tmp_path)
+    document = Document()
+    document.add_paragraph("原始材料段落。")
+    buffer = BytesIO()
+    document.save(buffer)
+    raw = buffer.getvalue()
+    upload = save_uploaded_file("上传原件.docx", raw)
+    assert upload["ok"], upload
+    file_id = upload["data"]["file_id"]
+    raw_path = tmp_path / "uploads" / "上传原件.docx"
+    edit = word_edit_copy(file_id)
+    append = create_pending_action(session_id="edit-copy", target_file="上传原件.docx",
+                                   student_id="S001", student_name="测试学生", content=CONTENT_ONE)
+    assert append["ok"], append
+    assert not edit.exists() and raw_path.read_bytes() == raw
+    applied = confirm_action(append["data"]["action_id"])
+    assert applied["ok"], applied
+    assert applied["data"]["write_result"]["data"]["editing_copy"]
+    assert _paragraphs(edit) == ["原始材料段落。", CONTENT_ONE]
+    assert raw_path.read_bytes() == raw
+
+    undo = create_pending_undo_action(session_id="edit-copy", file_id=file_id)
+    assert undo["ok"] and confirm_action(undo["data"]["action_id"])["ok"]
+    assert edit.read_bytes() == raw_path.read_bytes() == raw
+
+    delete = create_pending_delete_action(session_id="edit-copy", file_id=file_id)
+    assert delete["ok"]
+    deleted = confirm_action(delete["data"]["action_id"])
+    assert deleted["ok"], deleted
+    assert not raw_path.exists() and not edit.exists()
+
+
 def _pending_append(content: str, session_id: str = "version-test") -> dict:
     result = create_pending_action(
         session_id=session_id,

@@ -119,7 +119,9 @@ def submit_message(message: str) -> None:
     st.session_state.messages.append({"role": "user", "content": message})
     try:
         with st.spinner("正在查找资料并整理回答，请稍候…"):
-            response = api_client.chat(st.session_state.session_id, message)
+            kb_id = st.session_state.get("knowledge_base_id")
+            scope = {"knowledge_base_id": kb_id} if kb_id else {}
+            response = api_client.chat(st.session_state.session_id, message, **scope)
         task_id = response.get("task_id")
         task = None
         display_warnings = []

@@ -173,7 +173,7 @@ def test_knowledge_selection_groups_history(ui: AppTest, monkeypatch: pytest.Mon
     assert ui.session_state.knowledge_base_id == "kb-a"
     assert ui.session_state.knowledge_base_name == "学生库"
     assert not any(item.key == f"history-{first}" for item in ui.button)
-    assert any("可能参考其他知识库" in item.value for item in ui.info)
+    assert any("本地检索限于当前知识库" in item.value for item in ui.info)
 
 
 def test_creation_failure_clears_previous_evidence(ui: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:

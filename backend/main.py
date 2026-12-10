@@ -1,15 +1,18 @@
 """FastAPI application entry point."""
 
+import asyncio
 from collections.abc import Callable
+from contextlib import asynccontextmanager, suppress
 from typing import Annotated, Any, Literal
 
 from fastapi import BackgroundTasks, FastAPI, File, Path, Query, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from backend import database
 from backend.report_api import router as report_router
 from backend.document_action_api import router as document_action_router
 from backend.knowledge_api import router as knowledge_router
+from backend.knowledge_api import repository as knowledge_repository
 from backend.agent import run_agent
 from backend.llm_client import LLMAPIError, LLMConfigurationError
 from backend.runtime.task_runner import resume_task as resume_workflow_task
@@ -60,10 +63,24 @@ from backend.tools.student_tools import (
 )
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    from backend.wiki.compiler import worker
+
+    wiki_worker = asyncio.create_task(worker())
+    try:
+        yield
+    finally:
+        wiki_worker.cancel()
+        with suppress(asyncio.CancelledError):
+            await wiki_worker
+
+
 app = FastAPI(
     title="Student Document Agent",
     description="学生材料智能文档助手开发测试 API",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 app.include_router(report_router)
@@ -158,6 +175,22 @@ async def api_list_files(
         sort_by=sort_by,
         sort_order=sort_order,
     )
+
+
+@app.get("/api/files/{file_id}/edited-copy", response_model=None, tags=["files"])
+def api_download_edited_copy(file_id: str):
+    from backend.services.file_locator import FileLocatorError, word_edit_copy
+
+    error = JSONResponse(status_code=404, content={"ok": False, "message": "编辑副本不存在"})
+    try:
+        path = word_edit_copy(file_id)
+    except FileLocatorError:
+        return error
+    record = database.get_file_record_by_id(file_id)
+    if record is None or record["lifecycle_status"] != "ready" or not path.is_file():
+        return error
+    return FileResponse(path, filename=f"编辑副本-{record['file_name']}",
+                        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
 
 
 @app.get("/api/files/{file_id}", response_model=ToolResponse, tags=["files"])
@@ -365,13 +398,17 @@ async def api_compare_students(request: CompareStudentsRequest) -> dict[str, Any
 async def api_chat(request: ChatRequest, background_tasks: BackgroundTasks) -> dict[str, Any] | JSONResponse:
     """Run one stateless natural-language request through the LLM tool loop."""
     try:
+        kb_id = request.knowledge_base_id
+        if kb_id is not None and not knowledge_repository.exists(kb_id):
+            return _unknown_knowledge_base()
+        scope = {"knowledge_base_id": kb_id} if kb_id is not None else {}
         if route_task_complexity(request.message)["async_required"]:
-            task = create_research_task(ResearchTaskRequest(session_id=request.session_id, query=request.message))
+            task = create_research_task(ResearchTaskRequest(session_id=request.session_id, query=request.message, **scope))
             if task["status"] == "CREATED":
                 background_tasks.add_task(dispatch_research_task, task["task_id"])
             return {"answer": "复杂请求已创建研究任务，可通过 task_id 查询状态和结果。",
                     "tool_calls": [], "status": "research_task_created", "task_id": task["task_id"]}
-        return await run_agent(request.message, session_id=request.session_id)
+        return await run_agent(request.message, session_id=request.session_id, **scope)
     except LLMConfigurationError as exc:
         return JSONResponse(
             status_code=503,
@@ -389,9 +426,17 @@ async def api_chat(request: ChatRequest, background_tasks: BackgroundTasks) -> d
         )
 
 
+def _unknown_knowledge_base() -> JSONResponse:
+    return JSONResponse(status_code=404, content={
+        "ok": False, "error_code": "KNOWLEDGE_NOT_FOUND", "message": "知识库不存在",
+    })
+
+
 @app.post("/research-task", status_code=202, tags=["research"], response_model=None)
 @app.post("/api/research-task", status_code=202, tags=["research"], response_model=None)
-async def api_create_research_task(request: ResearchTaskRequest, background_tasks: BackgroundTasks) -> dict[str, Any]:
+async def api_create_research_task(request: ResearchTaskRequest, background_tasks: BackgroundTasks):
+    if request.knowledge_base_id is not None and not knowledge_repository.exists(request.knowledge_base_id):
+        return _unknown_knowledge_base()
     task = create_research_task(request)
     if task["status"] == "CREATED":
         background_tasks.add_task(dispatch_research_task, task["task_id"])

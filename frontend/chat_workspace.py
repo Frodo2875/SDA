@@ -67,7 +67,9 @@ def submit(prompt: str) -> None:
         st.session_state.evidence_location_error = None
         try:
             with st.spinner("正在创建研究任务…"):
-                task = api_client.create_research_task(st.session_state.session_id, prompt)
+                kb_id = st.session_state.get("knowledge_base_id")
+                scope = {"knowledge_base_id": kb_id} if kb_id else {}
+                task = api_client.create_research_task(st.session_state.session_id, prompt, **scope)
             st.session_state.messages.append({"role": "assistant", "content": "研究任务已创建，可刷新查看执行状态。",
                                              "research_task_id": task["task_id"], "research": task,
                                              "report_requested": mode == MODES[2]})

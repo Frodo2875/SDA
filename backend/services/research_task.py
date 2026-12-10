@@ -53,9 +53,12 @@ class ResearchObserver:
 
 
 def create_research_task(request: ResearchTaskRequest) -> dict[str, Any]:
+    payload = {"message": request.query}
+    if request.knowledge_base_id is not None:
+        payload["knowledge_base_id"] = request.knowledge_base_id
     result = enqueue_async_task({
         "session_id": request.session_id, "task_type": "research",
-        "payload": {"message": request.query},
+        "payload": payload,
     })
     if not result["ok"]:
         raise ValueError("研究任务创建失败")
@@ -122,8 +125,9 @@ async def execute_research(payload: dict[str, Any], context: AsyncTaskContext) -
             cached = {**cached, "status": "completed"}
             cached.pop("pending_action", None)
     with research_search_scope(context.task_id, payload["session_id"]) as searches:
+        scope = {"knowledge_base_id": payload["knowledge_base_id"]} if payload.get("knowledge_base_id") else {}
         result = cached or await run_agent(
-            payload["message"], session_id=payload["session_id"], observer=observer,
+            payload["message"], session_id=payload["session_id"], observer=observer, **scope,
         )
     if searches.failures:
         result = {**result, "web_search_warnings": searches.failures}

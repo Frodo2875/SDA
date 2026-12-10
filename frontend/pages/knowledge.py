@@ -123,7 +123,26 @@ def render_detail(record: dict[str, Any], files: list[dict[str, Any]]) -> None:
         new_conversation(identifier, record["name"])
         st.session_state.active_page = "chat"
         st.rerun()
-    st.caption("回答可能参考其他知识库的资料。")
+    st.caption("从这里新建的聊天只在当前知识库内检索本地资料。")
+    wiki = record.get("wiki") or {}
+    with st.expander("跨文档 Wiki"):
+        enabled = bool(wiki.get("enabled"))
+        label = {"ready": "可查询", "indexing": "编译中", "failed": "编译失败"}.get(wiki.get("status"), "未启用")
+        st.text(f"Wiki 状态  {label}")
+        if not enabled:
+            st.caption("启用后，本库已索引的文本会交给 SDA 配置的模型编译。")
+        operation = "停用 Wiki" if enabled else "启用 Wiki"
+        try:
+            if st.button(operation, key=f"wiki-toggle-{identifier}"):
+                api_client.configure_knowledge_wiki(identifier, not enabled)
+                st.rerun()
+            if enabled and wiki.get("status") == "failed" and st.button("重试编译", key=f"wiki-retry-{identifier}"):
+                api_client.configure_knowledge_wiki(identifier, True)
+                st.rerun()
+            if enabled and wiki.get("status") == "indexing" and st.button("刷新编译状态", key=f"wiki-refresh-{identifier}"):
+                st.rerun()
+        except RuntimeError as exc:
+            st.error(str(exc))
     with st.expander("检索本知识库"):
         with st.form(f"knowledge-search-{identifier}"):
             query = st.text_input("查找材料内容", max_chars=2000, key=f"knowledge-query-{identifier}")
@@ -162,6 +181,15 @@ def render_detail(record: dict[str, Any], files: list[dict[str, Any]]) -> None:
                            "大小": format_file_size(item.get("size")), "状态": status_label(file_status(item)),
                            "更新时间": item.get("updated_at") or item.get("created_time") or "—"}
                           for item in files], use_container_width=True, hide_index=True)
+            files_by_id = {item["file_id"]: item["file_name"] for item in files}
+            remove_id = st.selectbox("从知识库移出的文件", list(files_by_id), format_func=files_by_id.get,
+                                     key=f"knowledge-remove-file-{identifier}")
+            if st.button("移出知识库", key=f"knowledge-remove-{identifier}"):
+                try:
+                    api_client.detach_knowledge_file(identifier, remove_id)
+                    st.rerun()
+                except RuntimeError as exc:
+                    st.error(str(exc))
     st.caption("支持文档、图片、Markdown、XML、JSON / JSONL / NDJSON 和 CSV / TSV 表格。")
     render_file_panel(
         files=filtered_files(files), session_id=st.session_state.session_id,

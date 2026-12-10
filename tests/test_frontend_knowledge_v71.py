@@ -83,16 +83,16 @@ def test_scoped_search_shows_local_source_and_content(ui: AppTest, monkeypatch: 
 def test_chat_carries_context_and_preserves_existing_chat_contract(ui: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
     previous_session = ui.session_state.session_id
     calls = []
-    monkeypatch.setattr(api_client, "chat", lambda *args: calls.append(args) or {"answer": "回答"})
+    monkeypatch.setattr(api_client, "chat", lambda *args, **scope: calls.append((args, scope)) or {"answer": "回答"})
     monkeypatch.setattr(api_client, "get_traces", lambda **kwargs: [])
     enter(ui).button(key="knowledge-chat").click().run()
     assert ui.session_state.active_page == "chat"
     assert ui.session_state.session_id != previous_session
     assert ui.session_state.knowledge_base_id == RECORD["knowledge_base_id"]
-    assert any("可能参考其他知识库" in item.value for item in ui.info)
+    assert any("本地检索限于当前知识库" in item.value for item in ui.info)
     ui.chat_input[0].set_value("分析专业").run()
     assert not ui.exception
-    assert calls == [(ui.session_state.session_id, "分析专业")]
+    assert calls == [((ui.session_state.session_id, "分析专业"), {"knowledge_base_id": RECORD["knowledge_base_id"]})]
     assert ui.session_state.messages[-1]["content"] == "回答"
 
 

@@ -145,6 +145,12 @@ python scripts/generate_student_materials.py --import-kb '校园事务演示库�
 
 该命令保留已有材料，同名不同内容时停止。知识库详情页显示可检索文本块数量；「检索本知识库」仅查询该库文本资料，表格仍通过聊天的 Schema / 查询 / 聚合工具处理。API 可使用 `POST /api/knowledge-bases/{id}/search`，或为 `retrieve_document` 提供 `scope.knowledge_base_id`。这不等同于多用户访问控制。
 
+### 跨文档 Wiki
+
+在知识库详情的「跨文档 Wiki」中启用。SDA 将已索引的文档正文交给现有模型配置异步编译，先按单文档提取带原文摘录的事实，再按库合并实体与主题。相同内容和解析结果复用 SQLite 提取缓存。页面从 `data/wiki/<库 ID>/revisions/<版本 ID>/` 发布，原文件不参与编辑。可移出知识库来停止检索，并保留其它库的资料。Word 上传原件的确认编辑生成可下载副本。
+
+从该知识库新建聊天后，带明确库范围的综合问题会先查已发布 Wiki，再按需检索原文。单条政策核对、表格计算和未绑定库的会话走现有链路。库内容变更后，编译期间回退原文。每次模型调用最多传递 8 条 Wiki 声明及短原文摘录，完整证据仍可通过 `evidence_id` 定位。状态与健康检查可使用 `GET /api/knowledge-bases/{id}/wiki` 和 `GET /api/knowledge-bases/{id}/wiki/lint`。 [编译规范](backend/wiki/SCHEMA.md)
+
 ## 测试与验证
 
 ```bash

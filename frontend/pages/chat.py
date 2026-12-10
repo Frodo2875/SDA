@@ -12,7 +12,7 @@ from frontend.components.document_actions import render_document_actions
 def render_context() -> None:
     st.caption(f"当前知识库：{st.session_state.get('knowledge_base_name') or '全部文档'}")
     if st.session_state.get("knowledge_base_id"):
-        st.info("回答可能参考其他知识库的资料。")
+        st.info("本地检索限于当前知识库。")
 
 
 def render_new_chat() -> None:
