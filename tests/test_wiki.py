@@ -12,7 +12,7 @@ from backend.services.confirmation import confirm_action, create_pending_delete_
 from backend.services.document_index import reindex_document
 from backend.services.file_upload import save_uploaded_file
 from backend.tools import excel_utils
-from backend.wiki.compiler import repository, revision_path, run_next_job
+from backend.wiki.compiler import _extract, repository, revision_path, run_next_job
 from backend.wiki.query import (
     MAX_MODEL_WIKI_BYTES, model_wiki_result, wiki_lint, wiki_query, wiki_read_index,
     wiki_read_page, wiki_status,
@@ -67,12 +67,37 @@ class NeedsRaw(Chat):
         return {"content": "已查到星光竞赛的原文。"}
 
 
+@pytest.mark.anyio
+async def test_truncated_extraction_retries_smaller_windows_with_original_anchors():
+    class TruncatesCombinedBlocks:
+        def __init__(self):
+            self.windows = []
+
+        async def create_chat_completion(self, messages, tools):
+            blocks = json.loads(messages[-1]["content"])
+            self.windows.append([row["block"] for row in blocks])
+            if len(blocks) > 1:
+                return {"content": '{"facts":[{"fact":"unfinished'}
+            return {"content": json.dumps({"facts": [
+                {"block": row["block"], "quote": row["text"], "fact": row["text"], "topic": "原文"}
+                for row in blocks
+            ]})}
+
+    model = TruncatesCombinedBlocks()
+    facts = await _extract(model, [{"chunk_text": "第一段原文"}, {"chunk_text": "第二段原文"}], lambda: True)
+    assert model.windows == [[1, 2], [1], [2]]
+    assert [(fact.block, fact.quote) for fact in facts] == [(1, "第一段原文"), (2, "第二段原文")]
+
+
 def test_model_projection_stays_bounded_and_keeps_citation_ids():
-    claims = [{"fact": "\x01" * 320, "quote": "\x01" * 420, "conflicted": False,
-               "source": {"evidence_id": str(i), "file_name": "\x01" * 150}} for i in range(8)]
+    claims = [{"fact": "\x01" * 320, "quote": "\x01" * 420, "conflicted": False, "claim_id": f"claim-{i}",
+               "source": {"evidence_id": str(i), "file_id": f"file-{i}", "file_name": "\x01" * 150}}
+              for i in range(8)]
     projected = model_wiki_result("wiki_query", {"ok": True, "data": {"claims": claims}})
     assert len(json.dumps(projected, ensure_ascii=False).encode()) <= MAX_MODEL_WIKI_BYTES
     assert [claim["evidence_id"] for claim in projected["claims"]] == [str(i) for i in range(8)]
+    assert [claim["claim_id"] for claim in projected["claims"]] == [f"claim-{i}" for i in range(8)]
+    assert [claim["file_id"] for claim in projected["claims"]] == [f"file-{i}" for i in range(8)]
 
 
 @pytest.fixture

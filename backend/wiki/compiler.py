@@ -8,8 +8,10 @@ import os
 from pathlib import Path
 import re
 import shutil
-from collections import defaultdict
+from collections import defaultdict, deque
 from uuid import uuid4
+
+from pydantic import ValidationError
 
 from backend import database
 from backend.evidence import build_evidence, make_evidence_id
@@ -19,7 +21,7 @@ from backend.services.file_locator import file_sha256, resolve_by_file_id
 from backend.wiki.schemas import WikiClaim, WikiExtraction, WikiPage, WikiSnapshot, WikiSourceRef
 
 
-MAX_WINDOW_BYTES = 12_000
+MAX_WINDOW_BYTES = 3_500
 MAX_SOURCE_BYTES = 96_000
 MAX_CLAIMS_PER_LIBRARY = 2_000
 LOGGER = logging.getLogger(__name__)
@@ -29,6 +31,7 @@ fact（精确转述，保留主语、否定、日期和范围）、topic（简�
 仅当原文可确认实体的学号或唯一 ID 时输出 entity_id，不能用姓名归并。
 可冲突的时点、状态和规则另给 attribute（属性，如实习截止日期）、period（原件明确的适用范围或时期）、
 value（原文中明确的值，保留原字面）。不明确的字段为空。
+同一事实只提取一次。quote 取足以核验该事实的最短连续原句片段，fact 简洁。
 输出 JSON 对象 {"facts":[{"block":1,"quote":"原文","fact":"事实","entity_id":"","topic":"主题","attribute":"","period":"","value":""}]}。"""
 
 
@@ -104,7 +107,9 @@ def _windows(blocks: list[dict]):
 
 async def _extract(model, blocks: list[dict], renew) -> list:
     found = []
-    for window in _windows(blocks):
+    pending = deque(_windows(blocks))
+    while pending:
+        window = pending.popleft()
         if not await asyncio.to_thread(renew):
             raise Superseded
         response = await model.create_chat_completion([
@@ -112,7 +117,17 @@ async def _extract(model, blocks: list[dict], renew) -> list:
             {"role": "user", "content": json.dumps(window, ensure_ascii=False)},
         ], [])
         text = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", response.get("content") or "", flags=re.I)
-        extraction = WikiExtraction.model_validate_json(text)
+        try:
+            extraction = WikiExtraction.model_validate_json(text)
+        except ValidationError:
+            if len(window) == 1:
+                raise
+            # A bounded output may truncate a multi-block JSON response. Retry
+            # both halves with the original block numbers and evidence checks.
+            middle = len(window) // 2
+            pending.appendleft(window[middle:])
+            pending.appendleft(window[:middle])
+            continue
         window_ids = {row["block"] for row in window}
         found.extend(fact for fact in extraction.facts if fact.block in window_ids)
     return found

@@ -17,8 +17,10 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from backend import database
 from backend.runtime.safety_policy import PolicyDecision, record_safety_trace
 from backend.services.document_agent_core import DOCUMENT_AGENT_CORE
+from backend.services.student_identity import explicit_student_ids
 from backend.services.trace_service import record_trace
 from backend.tool_models import RetrievalScope
 from backend.tools.excel_utils import failure, success
@@ -94,13 +96,20 @@ _WIKI_SYNTHESIS = ("时间线", "画像", "跨文档", "跨文件", "综合", "�
                    "对照", "对比", "总结", "timeline", "synthesi", "across", "compare")
 _WIKI_RAW_ONLY = ("原文", "精确", "逐字", "合计", "计数", "平均", "均值", "求和", "排名", "学分",
                   "几次", "多少", "几人", "xlsx", "csv", "excel", "calculate", "count", "average")
+_TABLE_REFERENCE = re.compile(r"台[账帳]|表格|数据表|工作表|报表|\b(?:spreadsheet|worksheet)\b")
+_TABLE_AGGREGATE = re.compile(r"累计|总额|总数|最大值|最小值|最高值|最低值|中位数|条数|分组统计|"
+                              r"\b(?:sum|maximum|minimum|median)\b")
+
+
+def _is_table_aggregation(text: str) -> bool:
+    return bool(_TABLE_REFERENCE.search(text) and _TABLE_AGGREGATE.search(text))
 
 
 def use_wiki_for_question(question: str, knowledge_base_id: str | None) -> bool:
     if not knowledge_base_id:
         return False
     text = question.casefold()
-    if any(term in text for term in _WIKI_RAW_ONLY):
+    if _is_table_aggregation(text) or any(term in text for term in _WIKI_RAW_ONLY):
         return False
     return any(term in text for term in _WIKI_SYNTHESIS)
 
@@ -114,6 +123,76 @@ def wiki_covers_synthesis(result: dict, question: str) -> bool:
     return (data.get("skipped_source_count", 0) == 0
             and len({row["source"]["file_id"] for row in claims}) >= 2
             and entity_ids(question) <= covered)
+
+
+_CHAT_RETRIEVAL_TOOLS = {"retrieve_document", "wiki_query", "wiki_read_page"}
+_EXPLICIT_SOURCES = re.compile(r"《([^》]+)》")
+_NUMERIC_AGGREGATE = re.compile(r"合计|总计|求和|均值|平均(?:值|分)|计数|多少(?:人|行|条)|"
+                                r"\b(?:average|count|sum)\b")
+
+
+def scoped_retrieval_stop(question: str, rounds: list[list[dict]]) -> str | None:
+    """Stop on verified coverage or two stagnant retrieval rounds in local chat."""
+    text = question.casefold()
+    if (_TABLE_REFERENCE.search(text) or _TABLE_AGGREGATE.search(text) or _NUMERIC_AGGREGATE.search(text)
+            or any(term in text for term in (".csv", ".xlsx", ".xls"))):
+        return None
+    seen = set()
+    evidence = []
+    stagnant = 0
+    raw_checked = False
+    conflict = False
+    for calls in rounds:
+        retrieval = [call for call in calls if call["name"] in _CHAT_RETRIEVAL_TOOLS]
+        if not retrieval:
+            continue
+        previous = len(seen)
+        for call in retrieval:
+            raw = call["name"] == "retrieve_document"
+            raw_checked |= raw
+            result = call["result"]
+            data = result.get("data")
+            if not result.get("ok") or not isinstance(data, dict):
+                continue
+            verification = data.get("verification") or {}
+            conflict |= (verification.get("decision") == "conflicting_ranges" or data.get("status") == "conflict"
+                         or any(row.get("conflicted") for row in data.get("claims") or []))
+            verified = False
+            for item in data.get("evidence") or []:
+                identifier = item.get("evidence_id")
+                if (not identifier or _is_conflict(item) or _is_low_confidence(item, LOW_CONFIDENCE_THRESHOLD)
+                        or item.get("evidence_status") in {"conflict", "review_required"}):
+                    conflict |= _is_conflict(item) or item.get("evidence_status") == "conflict"
+                    continue
+                anchor = (item.get("file_id"), item.get("chunk_id") or identifier)
+                if anchor not in seen and database.get_evidence_location(identifier) is not None:
+                    seen.add(anchor)
+                    if raw:
+                        evidence.append(item)
+                verified |= anchor in seen
+            if (raw and verified and not conflict and (
+                verification.get("decision") == "supported" or data.get("sufficiency") == "sufficient"
+            )):
+                return "evidence_covered"
+        stagnant = stagnant + 1 if len(seen) == previous else 0
+
+    if raw_checked and not conflict and _explicit_raw_coverage(question, evidence):
+        return "evidence_covered"
+    if raw_checked and stagnant >= 2:
+        return "no_new_evidence"
+    return None
+
+
+def _explicit_raw_coverage(question: str, evidence: list[dict]) -> bool:
+    sources = [name.casefold().rsplit(".", 1)[0] for name in _EXPLICIT_SOURCES.findall(question)]
+    identifiers = explicit_student_ids(question)
+    if len(sources) < 2 or len(set(sources)) < 2 or not identifiers:
+        return False
+    for source in sources:
+        support = [item for item in evidence if (item.get("file_name") or "").casefold().rsplit(".", 1)[0] == source]
+        if not any(identifiers <= explicit_student_ids(_evidence_text(item)) for item in support):
+            return False
+    return True
 
 
 def is_complex_retrieval_task(task: str) -> bool:

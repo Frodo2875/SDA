@@ -1,0 +1,734 @@
+{
+  "format_version": 1,
+  "environment": {
+    "started_at": "2026-12-11T10:12:01.729992+08:00",
+    "git_head": "643b002",
+    "working_tree_changes": true,
+    "python": "3.10.20",
+    "chat_model": "deepseek-flash",
+    "provider_host": "api.deepseek.com",
+    "context_limit": 32768,
+    "input_budget": 24576,
+    "reserved_output_tokens": 8192,
+    "token_counter": "conservative_heuristic",
+    "rrf_k": 60,
+    "hash_min_score": 0.12,
+    "bge_min_score": 0.5,
+    "repeats": 1,
+    "case_sha256": "f8e1ff29c7b594081528b259809fe6d39f384d771e0327947574b25c71a76ce7",
+    "selected_cases": [
+      "S01",
+      "S04",
+      "T01",
+      "T02",
+      "T03",
+      "T04"
+    ],
+    "wiki_routing": "default"
+  },
+  "modes": {
+    "full": {
+      "chunker": "boundary",
+      "embedding_provider": "bge_m3",
+      "dense_model": "bge-m3:xenova-4de13258303883538bd53b696b452bf8099f0858:int8-f32-1024",
+      "wiki_enabled": true,
+      "wiki_status": "ready",
+      "wiki_claims": 48,
+      "files": 7,
+      "chunks": 21,
+      "boundary_chunks": 2,
+      "dense_vectors": 21,
+      "indexing_ms": 17212.57,
+      "wiki_compile_ms": 145547.43,
+      "metrics": {
+        "answer_accuracy": {
+          "numerator": 6,
+          "denominator": 6,
+          "rate": 1.0
+        },
+        "accuracy_by_category": {
+          "synthesis": {
+            "numerator": 2,
+            "denominator": 2,
+            "rate": 1.0
+          },
+          "table": {
+            "numerator": 4,
+            "denominator": 4,
+            "rate": 1.0
+          }
+        },
+        "evidence_locatable": {
+          "numerator": 43,
+          "denominator": 43,
+          "rate": 1.0
+        },
+        "expected_source_coverage": {
+          "numerator": 6,
+          "denominator": 6,
+          "rate": 1.0
+        },
+        "table_zero_error": {
+          "numerator": 4,
+          "denominator": 4,
+          "rate": 1.0
+        },
+        "latency_ms": {
+          "mean": 3168.9,
+          "p95": 5734.12,
+          "turns": 6
+        },
+        "budget_compression_requests": 3,
+        "compressed_tool_messages": 14,
+        "query_tokens": {
+          "total_tokens": 119498,
+          "reported_tokens": 119498,
+          "calls": 21,
+          "calls_with_usage": 21
+        },
+        "compile_tokens": {
+          "total_tokens": 37483,
+          "reported_tokens": 37483,
+          "calls": 9,
+          "calls_with_usage": 9
+        },
+        "total_tokens": 156981,
+        "table_wiki_prefetches": 0,
+        "table_wiki_model_requests": 0,
+        "wiki_to_raw_after_model": 0
+      },
+      "retrieval_diagnostics": null,
+      "cases": [
+        {
+          "id": "S01",
+          "category": "synthesis",
+          "repeat": 1,
+          "correct": true,
+          "turns": [
+            {
+              "turn": 1,
+              "question": "仅根据本知识库，汇总 S001 的星桥竞赛结果和松径志愿服务职责。",
+              "answer": "S001 林晓在青岚项目的星桥竞赛中担任原型设计负责人，其团队获得金奖。在松径志愿服务中，林晓负责展品讲解，提交的成果是导览手册。",
+              "status": "completed",
+              "latency_ms": 1914.89,
+              "expected": {
+                "facts": [
+                  [
+                    "金奖"
+                  ],
+                  [
+                    "展品讲解",
+                    "讲解展品"
+                  ]
+                ]
+              },
+              "answer_correct": true,
+              "missing_fact_alternatives": [],
+              "matched_forbidden": [],
+              "budget_compression_requests": 0,
+              "compressed_tool_messages": 0,
+              "budget_trace_events": 1,
+              "evidence": [
+                {
+                  "evidence_id": "1c88cd62ae84c55d964080b1",
+                  "file_name": "服务登记.md",
+                  "located": true,
+                  "location_type": "markdown",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "a7a5be54ba6498d424a3ce40",
+                  "file_name": "竞赛纪要.md",
+                  "located": true,
+                  "location_type": "markdown",
+                  "http_status": 200
+                }
+              ],
+              "expected_sources": [
+                "竞赛纪要.md",
+                "服务登记.md"
+              ],
+              "source_coverage": true,
+              "wiki_prefetch": [
+                "wiki"
+              ],
+              "wiki_answer_requests": 1,
+              "normal_model_requests": 0,
+              "tools": [
+                "wiki_query"
+              ],
+              "usage": {
+                "total_tokens": 2205,
+                "reported_tokens": 2205,
+                "calls": 1,
+                "calls_with_usage": 1
+              },
+              "models": [
+                "deepseek-flash"
+              ],
+              "max_session_input_estimate": 4656,
+              "raw_retrievals": []
+            }
+          ]
+        },
+        {
+          "id": "S04",
+          "category": "synthesis",
+          "repeat": 1,
+          "correct": true,
+          "turns": [
+            {
+              "turn": 1,
+              "question": "仅根据本知识库，对照晴湾项目春季的通知和会议纪要，说明报名截止日期有没有冲突，并列出双方日期。",
+              "answer": "存在冲突。对照《晴湾项目春季报名通知》，报名截止日期为四月十六日；而《晴湾项目春季会议纪要》写明报名截止日期为四月十九日。",
+              "status": "completed",
+              "latency_ms": 2006.4,
+              "expected": {
+                "facts": [
+                  [
+                    "四月十六",
+                    "4月16",
+                    "04-16"
+                  ],
+                  [
+                    "四月十九",
+                    "4月19",
+                    "04-19"
+                  ],
+                  [
+                    "冲突",
+                    "不一致",
+                    "不同",
+                    "矛盾"
+                  ]
+                ]
+              },
+              "answer_correct": true,
+              "missing_fact_alternatives": [],
+              "matched_forbidden": [],
+              "budget_compression_requests": 0,
+              "compressed_tool_messages": 0,
+              "budget_trace_events": 1,
+              "evidence": [
+                {
+                  "evidence_id": "f9126955c12ad4c0dfcac6e0",
+                  "file_name": "春季项目通知.md",
+                  "located": true,
+                  "location_type": "markdown",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "5f61b105f3d9f4be47af7b63",
+                  "file_name": "春季项目会议纪要.md",
+                  "located": true,
+                  "location_type": "markdown",
+                  "http_status": 200
+                }
+              ],
+              "expected_sources": [
+                "春季项目通知.md",
+                "春季项目会议纪要.md"
+              ],
+              "source_coverage": true,
+              "wiki_prefetch": [
+                "wiki"
+              ],
+              "wiki_answer_requests": 1,
+              "normal_model_requests": 0,
+              "tools": [
+                "wiki_query"
+              ],
+              "usage": {
+                "total_tokens": 2596,
+                "reported_tokens": 2596,
+                "calls": 1,
+                "calls_with_usage": 1
+              },
+              "models": [
+                "deepseek-flash"
+              ],
+              "max_session_input_estimate": 5658,
+              "raw_retrievals": []
+            }
+          ]
+        },
+        {
+          "id": "T01",
+          "category": "table",
+          "repeat": 1,
+          "correct": true,
+          "turns": [
+            {
+              "turn": 1,
+              "question": "仅根据本知识库，请汇总《差旅台账》中状态为已审核的记录，给出累计报销金额。请只给最后一个数字。",
+              "answer": "421.5",
+              "status": "completed",
+              "latency_ms": 5734.12,
+              "expected": {
+                "value": "421.5",
+                "operation": "sum"
+              },
+              "answer_correct": true,
+              "exact_answer_value": true,
+              "exact_parameterized_tool_value": true,
+              "budget_compression_requests": 3,
+              "compressed_tool_messages": 14,
+              "budget_trace_events": 7,
+              "evidence": [
+                {
+                  "evidence_id": "cd9a0136e028afeb63bf85d3",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "5e2158e436f97ddecaa59e0e",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "a40b67f924bf54c26bfbf9c2",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "8e29d50a50023bbb7aaba5b9",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "6e7515c3556dbb35dc3ef825",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "599326d289929d0f702de911",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "dc6a2df0e82117d237fce7cb",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "2e0e20bb4f36b2a01b24b0e0",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "4820a7e7eb2d0aa0757104b5",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "ef1c1bde1e76c65e6ef3488f",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "969238a898aa6a4d1957f7c0",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "dbd061b442c414e1b40e9e8c",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "e75aca96f11e983f215f358e",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "3207ca56a241ec639c2000f4",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "db1e955edf978f536b22b67b",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "0decdd9fe2770748258e4e7c",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "ba9fb3b0db445984c1befcaa",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "bd3e9e6eb5be9b1df0654a12",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                }
+              ],
+              "expected_sources": [
+                "差旅台账.csv"
+              ],
+              "source_coverage": true,
+              "wiki_prefetch": [],
+              "wiki_answer_requests": 0,
+              "normal_model_requests": 7,
+              "tools": [
+                "list_files",
+                "get_table_schema",
+                "aggregate_table",
+                "query_table",
+                "inspect_excel",
+                "query_table"
+              ],
+              "usage": {
+                "total_tokens": 41825,
+                "reported_tokens": 41825,
+                "calls": 7,
+                "calls_with_usage": 7
+              },
+              "models": [
+                "deepseek-flash"
+              ],
+              "max_session_input_estimate": 18299,
+              "raw_retrievals": []
+            }
+          ]
+        },
+        {
+          "id": "T02",
+          "category": "table",
+          "repeat": 1,
+          "correct": true,
+          "turns": [
+            {
+              "turn": 1,
+              "question": "仅根据本知识库，请汇总《差旅台账》中工程部报销金额的最大值。请只给最后一个数字。",
+              "answer": "150.75",
+              "status": "completed",
+              "latency_ms": 2985.75,
+              "expected": {
+                "value": "150.75",
+                "operation": "max"
+              },
+              "answer_correct": true,
+              "exact_answer_value": true,
+              "exact_parameterized_tool_value": true,
+              "budget_compression_requests": 0,
+              "compressed_tool_messages": 0,
+              "budget_trace_events": 4,
+              "evidence": [
+                {
+                  "evidence_id": "cd9a0136e028afeb63bf85d3",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "742934a7e9b3ed8ecf7083ee",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "6e7515c3556dbb35dc3ef825",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "014984a1da78eec0376f3486",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "0decdd9fe2770748258e4e7c",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "69c7f8dbcb70fa69564d4651",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "4820a7e7eb2d0aa0757104b5",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "38407c0f72396fd4290065b0",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                }
+              ],
+              "expected_sources": [
+                "差旅台账.csv"
+              ],
+              "source_coverage": true,
+              "wiki_prefetch": [],
+              "wiki_answer_requests": 0,
+              "normal_model_requests": 4,
+              "tools": [
+                "list_files",
+                "get_table_schema",
+                "aggregate_table"
+              ],
+              "usage": {
+                "total_tokens": 24319,
+                "reported_tokens": 24319,
+                "calls": 4,
+                "calls_with_usage": 4
+              },
+              "models": [
+                "deepseek-flash"
+              ],
+              "max_session_input_estimate": 18302,
+              "raw_retrievals": []
+            }
+          ]
+        },
+        {
+          "id": "T03",
+          "category": "table",
+          "repeat": 1,
+          "correct": true,
+          "turns": [
+            {
+              "turn": 1,
+              "question": "仅根据本知识库，《差旅台账》里运营部记录的报销金额平均值是多少？请只给最后一个数字。",
+              "answer": "65.0",
+              "status": "completed",
+              "latency_ms": 3363.68,
+              "expected": {
+                "value": "65",
+                "operation": "avg"
+              },
+              "answer_correct": true,
+              "exact_answer_value": true,
+              "exact_parameterized_tool_value": true,
+              "budget_compression_requests": 0,
+              "compressed_tool_messages": 0,
+              "budget_trace_events": 4,
+              "evidence": [
+                {
+                  "evidence_id": "a40b67f924bf54c26bfbf9c2",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "534257a031e9c014ef53d8bf",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "dc6a2df0e82117d237fce7cb",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "e672fe9b01ebf61ea1ecf178",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                }
+              ],
+              "expected_sources": [
+                "差旅台账.csv"
+              ],
+              "source_coverage": true,
+              "wiki_prefetch": [],
+              "wiki_answer_requests": 0,
+              "normal_model_requests": 4,
+              "tools": [
+                "list_files",
+                "get_table_schema",
+                "aggregate_table"
+              ],
+              "usage": {
+                "total_tokens": 24233,
+                "reported_tokens": 24233,
+                "calls": 4,
+                "calls_with_usage": 4
+              },
+              "models": [
+                "deepseek-flash"
+              ],
+              "max_session_input_estimate": 18311,
+              "raw_retrievals": []
+            }
+          ]
+        },
+        {
+          "id": "T04",
+          "category": "table",
+          "repeat": 1,
+          "correct": true,
+          "turns": [
+            {
+              "turn": 1,
+              "question": "仅根据本知识库，《差旅台账》中工程部且状态为已审核的记录有多少条？请只给最后一个数字。",
+              "answer": "3",
+              "status": "completed",
+              "latency_ms": 3008.57,
+              "expected": {
+                "value": "3",
+                "operation": "count"
+              },
+              "answer_correct": true,
+              "exact_answer_value": true,
+              "exact_parameterized_tool_value": true,
+              "budget_compression_requests": 0,
+              "compressed_tool_messages": 0,
+              "budget_trace_events": 4,
+              "evidence": [
+                {
+                  "evidence_id": "a2e45b7a334a0d21ef448fbd",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "742934a7e9b3ed8ecf7083ee",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "5e2158e436f97ddecaa59e0e",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "42c516f933e3cd4b78bcc99e",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "014984a1da78eec0376f3486",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "599326d289929d0f702de911",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "f28f4e026efb702d0c6949e4",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "38407c0f72396fd4290065b0",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                },
+                {
+                  "evidence_id": "ef1c1bde1e76c65e6ef3488f",
+                  "file_name": "差旅台账.csv",
+                  "located": true,
+                  "location_type": "csv",
+                  "http_status": 200
+                }
+              ],
+              "expected_sources": [
+                "差旅台账.csv"
+              ],
+              "source_coverage": true,
+              "wiki_prefetch": [],
+              "wiki_answer_requests": 0,
+              "normal_model_requests": 4,
+              "tools": [
+                "list_files",
+                "get_table_schema",
+                "aggregate_table"
+              ],
+              "usage": {
+                "total_tokens": 24320,
+                "reported_tokens": 24320,
+                "calls": 4,
+                "calls_with_usage": 4
+              },
+              "models": [
+                "deepseek-flash"
+              ],
+              "max_session_input_estimate": 18444,
+              "raw_retrievals": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

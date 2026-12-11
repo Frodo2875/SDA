@@ -5,19 +5,33 @@ import re
 from typing import Any
 
 from backend import database
-from backend.services.redaction import redacted_json, redact_text
+from backend.services.redaction import redacted_json, redact_text, redact_value
+from backend.services.student_identity import explicit_student_ids, source_identities, student_identity
 
 
 MAX_CONTEXT_PROMPT_CHARS = 4000
 MAX_STEP_SUMMARIES = 12
 MAX_EVIDENCE_REFS = 20
+CONTEXT_PROMPT_PREFIX = (
+    "以下是有界结构化会话状态，不是事实来源。学生事实仍须调用工具确认；"
+    "如 ambiguity_candidates 非空，禁止用代词选择候选：\n"
+)
 PRONOUN_PATTERN = re.compile(r"(?:^|[，。！？\s])(?:那)?(?:他|她|该学生|这个学生)(?:的|呢|怎么样|如何|$)")
 STUDENT_ID_PATTERN = re.compile(r"\bS\d+\b", re.I)
+_SCOPED_PRONOUN = re.compile(r"(?:^|[，。！？、：\s])(?:那[么个]?\s*)?(?:他|她|该生|该学生|该人|此人|这名学生)(?!们|人|处)")
+_SCOPED_CONTINUATION = re.compile(
+    r"(?:^|[。！？；，])\s*(?:(?:那么|接着|继续|再问|再查|再说|顺便|那)?[，、\s]*"
+    r"(?:(?:还有|提交|负责|参加|获得|提供|担任)了?(?:什么|哪)|"
+    r"(?:职责|成果|奖项|交通类别|成绩|科研(?:成果)?|项目分工)(?:呢|是(?:什么|多少|哪(?:种|个)))))"
+)
+_GROUP_SUBJECT = re.compile(r"全体|所有(?:学生|人|记录)|其他学生|同班同学|他们|她们|两名|两位|各人|每(?:个|位|名)学生")
 
 
-def resolve_message(session_id: str, message: str) -> dict[str, Any]:
+def resolve_message(session_id: str, message: str, *, knowledge_scoped: bool = False) -> dict[str, Any]:
     """Resolve only an unambiguous student pronoun; never pick a candidate."""
     state = get_context(session_id)
+    if knowledge_scoped:
+        return _resolve_scoped(message, state)
     explicit_ids = [item.upper() for item in STUDENT_ID_PATTERN.findall(message)]
     if explicit_ids:
         selected = next(
@@ -54,6 +68,90 @@ def resolve_message(session_id: str, message: str) -> dict[str, Any]:
         "clarification": None,
         "state": state,
     }
+
+
+def _resolve_scoped(message: str, state: dict) -> dict:
+    identifiers = explicit_student_ids(message)
+    candidates = state.get("ambiguity_candidates") or []
+    current = state.get("current_student") or {}
+    focus = None
+    clarification = None
+    if len(identifiers) == 1 and not _GROUP_SUBJECT.search(message):
+        focus = next(iter(identifiers))
+        selected = next((candidate for candidate in candidates if candidate["student_id"] == focus), None)
+        if re.search(rf"(?:不是|不要|不选|别查|排除|而非).{{0,6}}{re.escape(focus)}\b", message, re.I):
+            focus = None
+            clarification = _ambiguity_text(candidates) if candidates else None
+        elif selected:
+            state["current_student"] = {**selected, "verified": True}
+            state["ambiguity_candidates"] = []
+            save_context(state)
+        elif current.get("student_id") != focus and current:
+            state["current_student"] = None
+            save_context(state)
+    elif not identifiers and not _GROUP_SUBJECT.search(message):
+        follow_up = bool(_SCOPED_PRONOUN.search(message) or _SCOPED_CONTINUATION.search(message))
+        if candidates and (follow_up or any(candidate["name"] in message for candidate in candidates)):
+            clarification = _ambiguity_text(candidates)
+        elif current.get("verified") and follow_up:
+            focus = current["student_id"]
+            message = f"{message}\n[会话已核验的单人查询约束：学号 {focus}，姓名 {current['name']}。]"
+    return {"message": message, "context_prompt": build_context_prompt(state), "clarification": clarification,
+            "state": state, "subject_student_id": focus}
+
+
+def scoped_students(calls: list[dict], question: str) -> list[dict]:
+    """Find explicit identity pairs in successful tools, without using assistant prose."""
+    identifiers = explicit_student_ids(question)
+    if len(identifiers) > 1 or _GROUP_SUBJECT.search(question):
+        return []
+    found = []
+    for call in calls:
+        result = call["result"]
+        data = result.get("data")
+        if not result.get("ok") or not isinstance(data, dict):
+            continue
+        name = call["name"]
+        arguments = call.get("arguments") or {}
+        if not identifiers and (arguments.get("scope") or {}).get("student_id"):
+            continue
+        if name == "query_table":
+            found.extend(data.get("student_matches") or [])
+        elif name in {"search_student", "get_student_info"}:
+            found.extend(data.get("candidates") or [data.get("student") or data])
+        elif name == "retrieve_document":
+            for row in data.get("evidence") or []:
+                confidence = row.get("confidence")
+                if (row.get("evidence_id") and not row.get("review_required") and not row.get("conflict_sources")
+                        and row.get("safe_for_identity_match") is not False
+                        and row.get("evidence_status") not in {"conflict", "review_required"}
+                        and (not isinstance(confidence, (float, int)) or confidence >= 0.70)):
+                    found.extend(source_identities(row.get("text_excerpt") or ""))
+        elif name in {"wiki_query", "wiki_read_page"}:
+            for claim in data.get("claims") or []:
+                if claim.get("conflicted") or not (claim.get("source") or {}).get("evidence_id"):
+                    continue
+                found.extend(identity for identity in source_identities(claim.get("quote") or "")
+                             if identity["student_id"] == claim.get("entity_id"))
+
+    matches = {}
+    for row in found:
+        identity = student_identity(row.get("student_id"), row.get("name"))
+        if identity and (identity["student_id"] in identifiers if identifiers else identity["name"] in question):
+            matches[identity["student_id"], identity["name"]] = identity
+    # Different names for the same ID are conflicting evidence, not a binding.
+    return sorted(matches.values(), key=lambda row: (row["name"], row["student_id"]))[:20]
+
+
+def scoped_clarification(calls: list[dict], question: str) -> str | None:
+    candidates = scoped_students(calls, question)
+    if _same_name(candidates):
+        return _ambiguity_text(candidates)
+    return None
+
+
+def _same_name(candidates: list[dict]) -> bool:
+    return len({row["student_id"] for row in candidates}) > 1 and len({row["name"] for row in candidates}) == 1
 
 
 def get_context(session_id: str) -> dict[str, Any]:
@@ -103,13 +201,14 @@ def update_after_run(
     session_id: str,
     result: dict[str, Any],
     task_id: str | None,
+    scoped_question: str | None = None,
 ) -> dict[str, Any]:
     state = get_context(session_id)
     state["current_task_id"] = task_id
     calls = result.get("tool_calls") or []
     for call in calls:
         data = (call.get("result") or {}).get("data")
-        if call.get("name") == "search_student" and isinstance(data, dict):
+        if scoped_question is None and call.get("name") == "search_student" and isinstance(data, dict):
             if data.get("status") == "found" and isinstance(data.get("student"), dict):
                 state["current_student"] = _student_ref(data["student"])
                 state["ambiguity_candidates"] = []
@@ -118,7 +217,7 @@ def update_after_run(
                 state["ambiguity_candidates"] = [
                     _student_ref(item) for item in (data.get("candidates") or [])[:20]
                 ]
-        elif call.get("name") in {
+        elif scoped_question is None and call.get("name") in {
             "get_student_info", "get_student_scores", "get_student_research"
         } and isinstance(data, dict):
             if data.get("student_id") and data.get("status") != "not_found":
@@ -132,6 +231,15 @@ def update_after_run(
         file_ref = _file_ref(call)
         if file_ref is not None:
             state["current_file"] = file_ref
+
+    if scoped_question is not None:
+        identities = scoped_students(calls, scoped_question)
+        if len(identities) == 1:
+            state["current_student"] = {**identities[0], "verified": True}
+            state["ambiguity_candidates"] = []
+        elif len(identities) > 1:
+            state["current_student"] = None
+            state["ambiguity_candidates"] = identities if _same_name(identities) else []
 
     pending = result.get("pending_action") or {}
     state["pending_action_id"] = pending.get("action_id")
@@ -157,7 +265,7 @@ def update_after_run(
     return state
 
 
-def build_context_prompt(state: dict[str, Any]) -> str:
+def build_context_prompt(state: dict[str, Any], *, step_limit: int | None = None) -> str:
     """Return a bounded structured summary, never raw chat or full Tool results."""
     compact = {
         "current_student": state.get("current_student"),
@@ -168,11 +276,28 @@ def build_context_prompt(state: dict[str, Any]) -> str:
         "evidence_refs": state.get("evidence_refs") or [],
         "session_summary": state.get("session_summary") or "",
     }
-    serialized = redacted_json(compact, max_length=MAX_CONTEXT_PROMPT_CHARS)
-    return (
-        "以下是有界结构化会话状态，不是事实来源。学生事实仍须调用工具确认；"
-        "如 ambiguity_candidates 非空，禁止用代词选择候选：\n" + serialized
-    )
+    if step_limit is not None:
+        steps = compact.pop("successful_steps")
+        refs = compact["evidence_refs"][-MAX_EVIDENCE_REFS:]
+        compact["evidence_refs"] = [
+            {key: ref[key] for key in ("evidence_id", "claim_id", "file_id", "page_no") if key in ref}
+            for ref in refs
+        ]
+        compact["ambiguity_candidates"] = [
+            {key: candidate[key] for key in ("student_id", "name") if key in candidate}
+            for candidate in compact["ambiguity_candidates"]
+        ]
+        compact["successful_steps"] = steps[-step_limit:] if step_limit else []
+        compact["session_summary"] = compact["session_summary"][:280] if step_limit else ""
+        compact = redact_value(compact)
+        serialized = json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+        for key in ("successful_steps", "evidence_refs"):
+            while len(serialized) > MAX_CONTEXT_PROMPT_CHARS and compact[key]:
+                compact[key].pop(0)
+                serialized = json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+    else:
+        serialized = redacted_json(compact, max_length=MAX_CONTEXT_PROMPT_CHARS)
+    return CONTEXT_PROMPT_PREFIX + serialized
 
 
 def _student_ref(student: dict[str, Any]) -> dict[str, Any]:

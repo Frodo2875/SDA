@@ -246,6 +246,8 @@ def model_wiki_result(name: str, result: dict) -> dict:
     if name == "wiki_read_index":
         return {"status": data.get("status"), "pages": data.get("pages", [])}
     claims = [{"fact": row["fact"], "quote": row["quote"][:150], "conflicted": row["conflicted"],
+               **({"claim_id": row["claim_id"]} if row.get("claim_id") else {}),
+               **({"file_id": row["source"]["file_id"]} if row["source"].get("file_id") else {}),
                "evidence_id": row["source"]["evidence_id"], "file_name": row["source"]["file_name"][:150]}
               for row in data.get("claims", [])]
     projected = {"status": data.get("status"), "title": data.get("title"),

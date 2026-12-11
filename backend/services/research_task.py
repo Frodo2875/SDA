@@ -16,6 +16,7 @@ _SUCCESS_STATUSES = {"completed", "clarification_required", "confirmation_requir
 _ERROR_CODES = {
     "max_tool_rounds_exceeded": "RESEARCH_BUDGET_EXHAUSTED",
     "incomplete_tool_calls": "RESEARCH_INCOMPLETE",
+    "context_budget_exceeded": "RESEARCH_CONTEXT_BUDGET_EXCEEDED",
 }
 
 
@@ -103,7 +104,9 @@ def get_research_task(task_id: str) -> dict[str, Any] | None:
         "progress": {"stage": stage, "percent": 100 if status == "COMPLETED" else None},
         "result": result,
         "error": {"error_code": task.get("error_code") or "RESEARCH_FAILED",
-                  "error_message": "研究任务执行失败，请重试或从检查点恢复"} if status == "FAILED" else None,
+                  "error_message": ("研究任务超出模型上下文预算，请缩小任务或材料范围。"
+                                    if task.get("error_code") == "RESEARCH_CONTEXT_BUDGET_EXCEEDED"
+                                    else "研究任务执行失败，请重试或从检查点恢复")} if status == "FAILED" else None,
         "cancel_requested": bool(metadata.get("cancellation_requested")),
         "retry_count": int(metadata.get("retry_count", 0)),
     }

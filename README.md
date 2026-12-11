@@ -20,6 +20,8 @@ SDA 是面向学生材料的文档研究 Agent。它将文件发现、表格 Sch
 
 **证据核验（2026-12-04）：** 明确的数值范围问题会核对原文，必要时在原范围内补查一次。884 项自动化测试通过。三张完整 UCI 表的 16 项统计与凭证核对通过，DSPy 范围专项通过 12/12 题。[公开评测摘要](docs/benchmarks/public_summary.json) · [DSPy 复测方法](evals/README.md#dspy-证据核验评测)
 
+**知识库多轮对话实测（2026-12-11）**。SDA 按知识库会话绑定经工具核验的学号，并在证据覆盖或重复检索无进展时收敛。使用真实 DeepSeek API、本地 BGE-M3 和同一批 7 份合成材料（13 题、17 轮）复测，完整 Wiki 模式的多轮消歧从 **0/3 提升到 3/3**，触发 Token 预算压缩的请求从 **27 次降到 4 次**，平均查询延迟从 **6.14 秒降到 4.82 秒**。延迟按对话轮次计算，Wiki 冷编译单独计量。 [实测报告](evals/results/wiki_ablation_followups/wiki_ablation.md) · [逐题 JSON](evals/results/wiki_ablation_followups/wiki_ablation.json) · [复现方法](evals/README.md#rag-与-wiki-实验消融)
+
 ## 项目亮点
 
 | 能力 | 实现方式 |
@@ -151,17 +153,23 @@ python scripts/generate_student_materials.py --import-kb '校园事务演示库�
 
 从该知识库新建聊天后，带明确库范围的综合问题会先查已发布 Wiki，再按需检索原文。单条政策核对、表格计算和未绑定库的会话走现有链路。库内容变更后，编译期间回退原文。每次模型调用最多传递 8 条 Wiki 声明及短原文摘录，完整证据仍可通过 `evidence_id` 定位。状态与健康检查可使用 `GET /api/knowledge-bases/{id}/wiki` 和 `GET /api/knowledge-bases/{id}/wiki/lint`。 [编译规范](backend/wiki/SCHEMA.md)
 
+### 模型上下文预算
+
+每次调用前统计实际发送的消息和工具 Schema，并为回复预留空间。可以用 `SDA_MODEL_CONTEXT_LIMIT` 设置部署模型的总窗口，用 `SDA_RESERVED_OUTPUT_TOKENS` 设置输出预留和生成上限。多模型部署可用 `SDA_MODEL_CONTEXT_LIMITS` 配置 JSON 映射，支持模型名、`服务主机名/模型名`、`服务主机名/*` 和 `*`。默认总窗口为 32,768，默认输出预留总窗口的四分之一且最多 8,192 Token。可选 `SDA_TOKENIZER_PATH` 指定本机对应模型的 tokenizer JSON。默认使用保守离线估算并留出协议开销和安全余量。
+
+接近上限时，SDA 优先压缩较早的工具消息，再收紧会话摘要与较早问答，最后缩短当前摘录。工具调用协议、原始问题和引用 ID 保留。压缩作用于发送给模型的消息，完整工具结果和证据可从后端回查。仍超出预算时，该次请求在本地返回 `context_budget_exceeded`，Trace 记录估算值、输入预算、输出预留和压缩次数。
+
 ## 测试与验证
 
 ```bash
 pytest -q
 ```
 
-| 验证类型 | 2026-10-19 结果 | 含义 |
-| --- | --- | --- |
-| pytest 回归 | 852 passed，0 failed，0 skipped | 参数、工具、证据、工作流、API、前端等受控回归 |
-| 真实 API 专项 | 14 / 14 | 实际模型、多格式问答、聚合、Tavily、跨来源研究与 URL 获取 |
-| 真实浏览器验收 | 22 / 22 检查点 | 冷启动资格判断、来源定位、研究、审批下载与 Word 恢复等实际交互 |
+| 验证类型 | 日期 | 结果 | 含义 |
+| --- | --- | --- | --- |
+| pytest 回归 | 2026-12-11 | **928 passed** | 参数、工具、证据、知识库多轮对话、工作流、API 和前端等回归 |
+| 真实 API 专项 | 2026-10-19 | 14 / 14 | 实际模型、多格式问答、聚合、Tavily、跨来源研究与 URL 获取 |
+| 真实浏览器验收 | 2026-10-19 | 22 / 22 检查点 | 冷启动资格判断、来源定位、研究、审批下载与 Word 恢复等实际交互 |
 
 真实验证没有替换模型回答或搜索结果。自动化回归中包含固定适配器；这些数字不代表生产准确率。[验证详情与复现方式](docs/VALIDATION.md)
 

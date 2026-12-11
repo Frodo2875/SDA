@@ -1,6 +1,7 @@
 """Safe deterministic querying and aggregation over discovered Excel tables."""
 
 from datetime import date, datetime, time
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ from backend.evidence import (
 )
 from backend.services.file_locator import FileLocatorError, resolve_by_file_id
 from backend.services.multiformat_parser import parse_csv_table
+from backend.services.student_identity import STUDENT_ID, explicit_student_ids, student_identity
 from backend.tool_models import (
     AggregateTableArguments,
     QueryTableArguments,
@@ -33,6 +35,8 @@ def query_table(
     select: list[str],
     order_by: dict[str, Any] | list[dict[str, Any]] | None = None,
     limit: int | None = None,
+    *,
+    identity_subject: str | None = None,
 ) -> dict[str, Any]:
     """Filter, select, sort, and limit one discovered Sheet without SQL or eval."""
     try:
@@ -91,6 +95,21 @@ def query_table(
         },
         "表格查询完成" if matched_rows else "查询条件未匹配到记录",
     )
+    if identity_subject:
+        id_field, name_field = student_table_fields(context["fields"].values())
+        requested = explicit_student_ids(identity_subject)
+        model_narrowed_id = any(item.field == id_field for item in arguments.filters)
+        if id_field and name_field and (requested or not model_narrowed_id):
+            identities = {}
+            for row in matched_rows:
+                identity = student_identity(row.get(id_field), row.get(name_field))
+                if identity and (id_field != "工号" or STUDENT_ID.fullmatch(identity["student_id"])) and (
+                    identity["student_id"] in requested if requested else identity["name"] in identity_subject
+                ):
+                    identities[identity["student_id"], identity["name"]] = identity
+                    if len(identities) == 20:
+                        break
+            response["data"]["student_matches"] = list(identities.values())
     response.update(
         {
             "evidence": _evidence(
@@ -111,6 +130,22 @@ def query_table(
         }
     )
     return response
+
+
+def student_table_fields(fields: Iterable[dict]) -> tuple[str | None, str | None]:
+    ids, names = [], []
+    worker_id = None
+    for field in fields:
+        canonical = field.get("canonical_name")
+        if canonical == "student_id":
+            ids.append(field["source_name"])
+        elif canonical == "name":
+            names.append(field["source_name"])
+        if field["source_name"] == "工号":
+            worker_id = "工号"
+    if not ids and worker_id:
+        ids = [worker_id]
+    return ids[0] if len(ids) == 1 else None, names[0] if len(names) == 1 else None
 
 
 def aggregate_table(

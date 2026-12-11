@@ -63,10 +63,12 @@ def _supported(result: dict[str, Any], aliases: tuple[str, ...]) -> list[tuple[d
     return matches
 
 
-def retrieve_verified_document(scope: dict[str, Any], query: str, top_k: int = 5) -> dict[str, Any]:
+def retrieve_verified_document(scope: dict[str, Any], query: str, top_k: int = 5, *,
+                               student_in_text: bool = False) -> dict[str, Any]:
     """Check evidence, retry once in the same scope, and publish only supported ranges."""
     subject = _subject(query)
-    initial = retrieve_document(scope, query, top_k)
+    options = {"student_in_text": True} if student_in_text else {}
+    initial = retrieve_document(scope, query, top_k, **options)
     if subject is None or not initial.get("ok") or initial["data"].get("failed_page") is not None:
         return initial
 
@@ -81,7 +83,7 @@ def retrieve_verified_document(scope: dict[str, Any], query: str, top_k: int = 5
         rewrite = f"{search_term} numeric range from minimum to maximum {years}".strip()
         if rewrite.casefold() != query.strip().casefold():
             attempts += 1
-            retried = retrieve_document(scope, rewrite, max(top_k, 8))
+            retried = retrieve_document(scope, rewrite, max(top_k, 8), **options)
             if retried.get("ok"):
                 result = retried
                 matches = _supported(result, aliases)

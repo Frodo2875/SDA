@@ -11,6 +11,7 @@ from docx import Document
 from pydantic import ValidationError
 
 from backend import database
+from backend.services.student_identity import explicit_student_ids, student_passages
 from backend.document_blocks import (
     Chunker,
     DocumentBlock,
@@ -608,7 +609,7 @@ def _index_image(
 
 
 def retrieve_document(
-    scope: dict[str, Any], query: str, top_k: int = 5
+    scope: dict[str, Any], query: str, top_k: int = 5, *, student_in_text: bool = False
 ) -> dict[str, Any]:
     """Retrieve bounded local evidence; never supplement missing material."""
     try:
@@ -679,16 +680,28 @@ def retrieve_document(
     requested_year = arguments.scope.year or _explicit_year_constraint(arguments.query)
     if requested_year is not None:
         metadata_filters["year"] = requested_year
-    if arguments.scope.student_id is not None:
+    focused_student = arguments.scope.student_id if student_in_text else None
+    if arguments.scope.student_id is not None and not focused_student:
         metadata_filters["student_id"] = arguments.scope.student_id
     retrieval = hybrid_retrieve(
         file_ids=list(eligible),
-        query=arguments.query,
-        limit=arguments.top_k,
+        query=f"{focused_student} {arguments.query}" if focused_student else arguments.query,
+        limit=max(arguments.top_k, 12) if focused_student else arguments.top_k,
         page_no=arguments.scope.page or arguments.scope.slide,
         metadata_filters=metadata_filters,
     )
     rows = retrieval["rows"]
+    if focused_student:
+        scoped_rows = []
+        for row in rows:
+            metadata = row.get("metadata") or {}
+            declared = metadata.get("student_id") or (metadata.get("document_metadata") or {}).get("student_id")
+            if declared is not None and str(declared).upper() != focused_student.upper():
+                continue
+            text = student_passages(row["chunk_text"], focused_student)
+            if text or (declared is not None and not explicit_student_ids(row["chunk_text"])):
+                scoped_rows.append({**row, "chunk_text": text or row["chunk_text"]})
+        rows = scoped_rows[:arguments.top_k]
     unified_evidence: list[UnifiedEvidence] = []
     for row in rows:
         record = eligible[row["file_id"]]

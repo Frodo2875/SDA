@@ -109,7 +109,7 @@ def build_index(encoder: BGEM3, *, file_ids: list[str] | None = None, batch_size
 
 
 def search(model_dir: str, *, file_ids: list[str], query: str, limit: int,
-           page_no: int | None, metadata_filters: dict) -> list[dict]:
+           page_no: int | None, metadata_filters: dict, min_score: float = MIN_SCORE) -> list[dict]:
     """Score cached dense vectors in bounded batches within the authorized scope."""
     if not file_ids:
         return []
@@ -137,7 +137,7 @@ def search(model_dir: str, *, file_ids: list[str], query: str, limit: int,
             while rows:
                 matrix = np.frombuffer(b"".join(row["vector"] for row in rows), dtype="<f4").reshape(-1, DIMENSIONS)
                 for row, score in zip(rows, np.einsum("ij,j->i", matrix, query_vector)):
-                    if score >= MIN_SCORE:
+                    if score >= min_score:
                         yield (-float(score), row["chunk_id"], row["text_hash"])
                 rows = cursor.fetchmany(256)
 

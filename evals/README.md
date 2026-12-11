@@ -66,3 +66,31 @@ python -m pip install -r evals/requirements-dspy.txt
 python evals/evaluate_document_verification.py \
   --base-url http://127.0.0.1:8000 --fixture fixture.json --output /tmp/sda-dspy.json
 ```
+
+## RAG 与 Wiki 实验消融
+
+`wiki_cases.json` 固定了七份合成材料、跨文档综合题、表格统计题、多轮消歧对话和稠密检索探针。`evaluate_wiki.py` 通过真实 Agent 调用配置好的 OpenAI 兼容服务，在三个全新 SQLite 库分别上传、分块和建索引。完整模式执行一次无缓存的 Wiki 编译。证据用现有 HTTP 定位接口逐条核验。生产库和上传目录独立于临时评测库。
+
+| 模式 | 分块 | 召回 | Wiki |
+| --- | --- | --- | --- |
+| `baseline` | legacy | FTS5 + 本地哈希 RRF | 关闭 |
+| `rag` | boundary | FTS5 + 本地哈希 + BGE-M3 三路 RRF | 关闭 |
+| `full` | boundary | 同 `rag` | 开启 |
+
+使用现有 `.env` 中的 `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL` 及可用的本地 BGE-M3 ONNX 目录。评测使用与在线 Agent 相同的上下文预算配置。
+
+```bash
+python evals/evaluate_wiki.py \
+  --model-dir data/models/bge-m3-int8-4de1325 \
+  --output-dir /tmp/sda-wiki-ablation
+```
+
+工作负载按模式、按题顺序执行。`--repeats` 可增加每模式的查询次数，重复轮会使用新会话，但同一模式只编译一次。`--mode` 可重复传入，默认运行三种模式。每完成一种模式即写出 `wiki_ablation.json` 和 `wiki_ablation.md`，JSON 保留逐轮判分、模型实际 usage、工具与路由记录。发生模型请求错误时保留该轮并记为失败，缺失的 usage 记为不可用。
+
+用 `--wiki-routing pre_tuning` 可复现表格聚合路由微调前的三模式对照。默认运行当前路由。可用 `--mode full --case-id S01 --case-id S04 --case-id T01 --case-id T02 --case-id T03 --case-id T04` 实测微调后的两道综合题和四道表格题。聚焦复跑也使用完整语料和全新知识库。
+
+复测知识库身份继承与检索早停可使用 `--compare-with evals/results/wiki_ablation/wiki_ablation.json`。脚本校验两次的题集、模型、召回与预算配置，并在报告中列出多轮消歧、预算压缩、平均和 P95 延迟、工具轮次耗尽的变化。两次表格路由配置有差异时，报告会标明。
+
+冷编译失败时，评测遵循生产队列的重试上限和退避时间，复用已成功的单文档提取缓存。完整模式的编译耗时和 Token 包含本次运行的重试。
+
+答对一题需要每轮满足固定事实和禁止项断言，表格值同时验证最终回答和实际 Python 聚合。`evidence_id` 定位率以实际返回的 ID 为分母，应有来源覆盖率额外记入遗漏。平均和 P95 延迟以聊天轮次为单位，独立证据核验另行执行。阈值探针使用真实 BGE-M3 分数对比正例 Hit@5 和无关查询候选率，用于诊断稠密召回层。
